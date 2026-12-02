@@ -190,7 +190,8 @@ function music() {
   if (document.querySelector(".player")) return;
   const box = document.createElement("div");
   box.className = "player";
-  document.body.append(box);
+  // En desktop flota fijo; en celular queda en el flujo, justo debajo de la fogata.
+  document.querySelector(".fetch").after(box);
   // play() antes de "ready" se pierde: el iframe todavía no cargó.
   const mount = () =>
     spotify.createController(box.appendChild(document.createElement("div")), { uri: TRACK, width: "100%", height: 80 }, (c) =>

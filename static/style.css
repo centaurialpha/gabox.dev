@@ -531,10 +531,12 @@ body.supernova::after {
     width: min(100%, 20rem);
   }
 
-  /* Sin teclado no hay ":stop": el reproductor va al final de la página en vez de tapar los links. */
+  /* Sin teclado no hay ":stop": el reproductor va debajo de la fogata en vez de tapar los links.
+     En celular Spotify casi nunca arranca solo, así que tiene que quedar a mano para tocar play. */
   .player {
     position: static;
-    margin: 0 auto 1.5rem;
+    width: 100%;
+    margin-top: 1rem;
   }
 
   .ind {
