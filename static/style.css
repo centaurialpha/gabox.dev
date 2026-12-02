@@ -137,6 +137,21 @@ main.home {
   cursor: pointer;
 }
 
+/* Pista para pantallas táctiles, donde el title de la fogata no se ve. Se va al revelar la foto. */
+.hint {
+  display: none;
+  width: 100%;
+  margin-top: -1.5rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+@media (hover: none) and (max-width: 640px) {
+  .logo:not(.face) + .hint {
+    display: block;
+  }
+}
+
 .logo:not(.face) .profile,
 .logo.face .campfire {
   opacity: 0;
@@ -510,9 +525,16 @@ body.supernova::after {
     padding: 1.5rem 1rem;
   }
 
+  /* En celular la escena ocupa el ancho: a 12rem el viajero quedaba diminuto. */
   .logo {
     height: auto;
-    width: 12rem;
+    width: min(100%, 20rem);
+  }
+
+  /* Sin teclado no hay ":stop": el reproductor va al final de la página en vez de tapar los links. */
+  .player {
+    position: static;
+    margin: 0 auto 1.5rem;
   }
 
   .ind {
