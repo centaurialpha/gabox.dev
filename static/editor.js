@@ -79,7 +79,16 @@ const commands = {
     logo.classList.remove("face");
     return '"campfire.js" [readonly]';
   },
-  help: () => "try :e gabox.webp or :help supernova",
+  help: () => "try :e gabox.webp, :play or :help supernova",
+  // campfire.js abre el reproductor de Spotify.
+  play: () => {
+    document.dispatchEvent(new Event("music"));
+    return '"timber-hearth" :stop to close';
+  },
+  stop: () => {
+    document.querySelector(".player")?.remove();
+    return "";
+  },
   "help supernova": () => "every 22 minutes it all starts over. :supernova if you can't wait",
   supernova: () => {
     document.dispatchEvent(new Event("supernova"));

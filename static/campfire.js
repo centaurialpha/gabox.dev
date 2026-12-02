@@ -181,6 +181,33 @@ button.addEventListener("click", () => {
   draw();
 });
 
+// Timber Hearth en el reproductor oficial de Spotify: el audio lo sirve Spotify, no este sitio.
+// Arranca con el primer click en la fogata o con ":play"; ":stop" lo cierra.
+const TRACK = "spotify:track:3BIf974vl0lIEo3EY1XvD1";
+let spotify = null;
+
+function music() {
+  if (document.querySelector(".player")) return;
+  const box = document.createElement("div");
+  box.className = "player";
+  document.body.append(box);
+  // play() antes de "ready" se pierde: el iframe todavía no cargó.
+  const mount = () =>
+    spotify.createController(box.appendChild(document.createElement("div")), { uri: TRACK, width: "100%", height: 80 }, (c) =>
+      c.addListener("ready", () => c.play()),
+    );
+  if (spotify) return mount();
+  window.onSpotifyIframeApiReady = (api) => {
+    spotify = api;
+    mount();
+  };
+  const script = document.createElement("script");
+  script.src = "https://open.spotify.com/embed/iframe-api/v1";
+  document.head.append(script);
+}
+document.addEventListener("music", music);
+button.addEventListener("click", music);
+
 logo.querySelector(".profile").addEventListener("click", () => logo.classList.remove("face"));
 
 draw();
