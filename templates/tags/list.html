@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block title %}tags | {{ config.title }}{% endblock %}
+{% block st %}tags(7){% endblock %}
+
+{% block content %}
+<header class="man-hd"><span class="t">tags(7)</span><span class="mid">gabox notes</span><span class="t">tags(7)</span></header>
+
+<h2 class="sh">NAME</h2>
+<div class="ind"><p>tags - temas del blog</p></div>
+
+<h2 class="sh">FILES</h2>
+<div class="ind">
+  <dl class="files">
+    {% for term in terms %}
+    <div><dt>{{ term.pages | length }} posts</dt><dd><a href="{{ term.permalink }}">{{ term.name }}</a><span class="sec">(7)</span></dd></div>
+    {% endfor %}
+  </dl>
+</div>
+
+<h2 class="sh">SEE ALSO</h2>
+<div class="ind"><p><a href="/blog/">blog</a>(7)</p></div>
+
+<footer class="man-ft"><span><a href="/">gabox.dev</a></span><span class="mid">gabox notes</span><span class="t">tags(7)</span></footer>
+{% endblock %}

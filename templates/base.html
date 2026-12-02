@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="preload" href="/iosevka-400.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/atkinson-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/style.css" />
+    <link rel="alternate" type="application/atom+xml" title="{{ config.title }}" href="{{ get_url(path='atom.xml', trailing_slash=false) }}" />
+    <title>{% block title %}{{ config.title }} blog{% endblock %}</title>
+    <meta name="description" content="{% block description %}{{ config.description }}{% endblock %}" />
+    {% block og %}
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="{{ current_url }}" />
+    <meta property="og:title" content="{{ config.title }} blog" />
+    <meta property="og:description" content="{{ config.description }}" />
+    {% endblock %}
+    <meta property="og:image" content="{{ get_url(path='gabox.webp') }}" />
+    <meta name="twitter:card" content="summary" />
+  </head>
+  <body>
+    <main class="man">
+      {% block content %}{% endblock %}
+      <div class="statusline" aria-hidden="true">
+        <span class="mode">NOR</span>
+        <span>man://{% block st %}blog(7){% endblock %}</span>
+        <span class="pos">All</span>
+      </div>
+    </main>
+    <script type="module" src="/blog.js"></script>
+  </body>
+</html>

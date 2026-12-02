@@ -4,8 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
     <link rel="icon" href="/favicon.ico" />
-    <link rel="preload" href="/maple-mono.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/vt323.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/iosevka-400.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/style.css" />
     <title>gabox</title>
     <meta name="description" content="Gabriel Acosta (gabox), software developer." />
@@ -17,9 +16,14 @@
     <meta name="twitter:card" content="summary" />
   </head>
   <body>
-    <main>
+    <main class="home">
       <header class="fetch">
-        <img class="profile" src="/gabox.webp" alt="hola soy gabo" />
+        <div class="logo">
+          <button class="campfire" type="button" aria-label="roast a marshmallow, eat it when golden" title="roast a marshmallow, eat it when golden. try :help">
+            <canvas width="128" height="128"></canvas>
+          </button>
+          <img class="profile" src="/gabox.webp" alt="photo of gabox" />
+        </div>
         <div class="info">
           <p class="title"><span>gabox</span>@<span>arch</span></p>
           <p class="rule" aria-hidden="true">---------------</p>
@@ -34,7 +38,6 @@
             <div><dt>host</dt><dd>raspberry pi</dd></div>
             <div><dt>dotfiles</dt><dd><a href="https://github.com/centaurialpha/dotfiles" target="_blank">centaurialpha/dotfiles</a></dd></div>
           </dl>
-          <p class="palette" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span></p>
         </div>
       </header>
 
@@ -51,23 +54,24 @@
       </article>
 
       <div class="statusline" aria-hidden="true">
-        <span>[NOR] gabox.py</span>
-        <span>[main]</span>
-        <span class="pos">All</span>
-        <span class="msg"></span>
+        <span class="mode">NOR</span>
+        <span>gabox.py</span>
+        <span>main <span class="pos">All</span></span>
       </div>
+      <p class="cmdline"><span class="msg"></span></p>
 
-      <nav class="contact">
+      <nav class="links">
         <a target="_blank" href="https://github.com/centaurialpha">github</a>
-        <a class="skew-left" target="_blank" href="https://x.com/_alfacentauri">x/twitter</a>
+        <a target="_blank" href="https://x.com/_alfacentauri">x/twitter</a>
         <a target="_blank" href="https://www.linkedin.com/in/dgabox/">linkedin</a>
-        <a class="skew-left" href="mailto:acostadariogabriel@gmail.com">hire me</a>
+        <a href="mailto:acostadariogabriel@gmail.com">hire me</a>
       </nav>
 
       <footer>
-        <p>powered by <span class="hl">my homelab</span></p>
+        <p>powered by my homelab</p>
       </footer>
     </main>
     <script src="/editor.js"></script>
+    <script type="module" src="/campfire.js"></script>
   </body>
 </html>

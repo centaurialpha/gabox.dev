@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+
+{% block content %}
+<header class="man-hd"><span class="t">blog(7)</span><span class="mid">gabox notes</span><span class="t">blog(7)</span></header>
+
+<h2 class="sh">NAME</h2>
+<div class="ind"><p>blog - {{ section.description }}</p></div>
+
+<h2 class="sh">FILES</h2>
+<div class="ind">
+  {% set pages = section.pages %}
+  {% include "post_list.html" %}
+</div>
+
+<h2 class="sh">SEE ALSO</h2>
+<div class="ind"><p><a href="/">gabox</a>(1), <a href="/tags/">tags</a>(7), <a href="/atom.xml">rss</a>(5)</p></div>
+
+<footer class="man-ft"><span><a href="/">gabox.dev</a></span><span class="mid">served from a raspberry pi</span><span class="t">blog(7)</span></footer>
+{% endblock %}

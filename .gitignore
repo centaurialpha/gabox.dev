@@ -3,3 +3,6 @@
 .env.production
 
 nginx.conf
+
+# zola build output
+public/

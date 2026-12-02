@@ -60,6 +60,55 @@ function renderLines() {
 
 renderLines();
 
+let echoTimer;
+const echo = (text) => {
+  msg.textContent = text;
+  statusline.classList.add("echo");
+  clearTimeout(echoTimer);
+  echoTimer = setTimeout(() => statusline.classList.remove("echo"), 2000);
+};
+
+// Cmdline mínima. ":e gabox.webp" revela la foto que tapa la fogata.
+const logo = document.querySelector(".logo");
+const commands = {
+  "e gabox.webp": () => {
+    logo.classList.add("face");
+    return '"gabox.webp" 450x452';
+  },
+  "e campfire.js": () => {
+    logo.classList.remove("face");
+    return '"campfire.js" [readonly]';
+  },
+  help: () => "try :e gabox.webp or :help supernova",
+  "help supernova": () => "every 22 minutes it all starts over. :supernova if you can't wait",
+  supernova: () => {
+    document.dispatchEvent(new Event("supernova"));
+    return "";
+  },
+  q: () => "E37: No write since last change (add ! to override)",
+};
+let cmd = null;
+
+document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (cmd === null && e.key !== ":") return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (e.key === "Enter") {
+    const run = commands[cmd.trim()];
+    echo(run ? run() : `E492: Not an editor command: ${cmd}`);
+    cmd = null;
+    return;
+  }
+  if (e.key === "Escape" || (e.key === "Backspace" && !cmd)) cmd = null;
+  else if (e.key === "Backspace") cmd = cmd.slice(0, -1);
+  else if (cmd === null) cmd = "";
+  else if (e.key.length === 1) cmd += e.key;
+  clearTimeout(echoTimer);
+  msg.textContent = `:${cmd ?? ""}`;
+  statusline.classList.toggle("echo", cmd !== null);
+});
+
 if (!("highlights" in CSS)) {
   // Sin Highlight API: cursor fijo en su posición inicial.
   const span = document.createElement("span");
@@ -69,15 +118,6 @@ if (!("highlights" in CSS)) {
   const cursor = new Highlight();
   const blinks = !matchMedia("(prefers-reduced-motion: reduce)").matches;
   let timer;
-  let echoTimer;
-
-  // Como kickstart.nvim: las flechas no mueven, piden usar hjkl.
-  const echo = (text) => {
-    msg.textContent = text;
-    statusline.classList.add("echo");
-    clearTimeout(echoTimer);
-    echoTimer = setTimeout(() => statusline.classList.remove("echo"), 2000);
-  };
 
   const render = () => {
     col = Math.min(want, len() - 1);
@@ -95,6 +135,7 @@ if (!("highlights" in CSS)) {
 
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    // Como kickstart.nvim: las flechas no mueven, piden usar hjkl.
     if (e.key in arrows) {
       e.preventDefault();
       echo(`Use ${arrows[e.key]} to move!!`);

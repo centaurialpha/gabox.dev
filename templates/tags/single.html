@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block title %}{{ term.name }} | {{ config.title }}{% endblock %}
+{% block st %}{{ term.name }}(7){% endblock %}
+
+{% block content %}
+<header class="man-hd"><span class="t">{{ term.name }}(7)</span><span class="mid">gabox notes</span><span class="t">{{ term.name }}(7)</span></header>
+
+<h2 class="sh">NAME</h2>
+<div class="ind"><p>{{ term.name }} - posts sobre {{ term.name }}</p></div>
+
+<h2 class="sh">FILES</h2>
+<div class="ind">
+  {% set pages = term.pages %}
+  {% include "post_list.html" %}
+</div>
+
+<h2 class="sh">SEE ALSO</h2>
+<div class="ind"><p><a href="/tags/">tags</a>(7), <a href="/blog/">blog</a>(7)</p></div>
+
+<footer class="man-ft"><span><a href="/">gabox.dev</a></span><span class="mid">gabox notes</span><span class="t">{{ term.name }}(7)</span></footer>
+{% endblock %}

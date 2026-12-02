@@ -1,0 +1,10 @@
+<dl class="files">
+  {% for page in pages %}
+  <div>
+    <dt><time datetime="{{ page.date }}">{{ page.date | date(format="%Y-%m-%d") }}</time></dt>
+    <dd><a href="{{ page.permalink }}">{{ page.title }}</a><span class="sec">(7)</span></dd>
+  </div>
+  {% else %}
+  <div><dd class="comment">nada por acá todavía</dd></div>
+  {% endfor %}
+</dl>

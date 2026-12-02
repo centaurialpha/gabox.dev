@@ -1,0 +1,525 @@
+/* Iosevka recortada a latín con pyftsubset. */
+@font-face {
+  font-family: "Iosevka";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url(/iosevka-400.woff2) format("woff2");
+}
+
+@font-face {
+  font-family: "Iosevka";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url(/iosevka-700.woff2) format("woff2");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url(/atkinson-normal.woff2) format("woff2");
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url(/atkinson-italic.woff2) format("woff2");
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #121212;
+  --surface: #1a1a1a;
+  --fg: #d1d5db;
+  --bright: #e5e7eb;
+  --muted: #6b7280;
+  --dim: #3f3f46;
+  --accent: #f97316;
+  --accent-soft: #fed7aa;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  font-family: "Iosevka", monospace;
+  font-size: clamp(16px, 0.6vw + 11px, 19px);
+  line-height: 1.6;
+  /* Sin ligaduras: "->" se ve como "->", no como flecha. */
+  font-variant-ligatures: none;
+  font-feature-settings: "calt" 0, "liga" 0;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--fg);
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+a {
+  color: var(--bright);
+  text-decoration: underline;
+  text-decoration-color: var(--dim);
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  text-decoration-color: var(--accent);
+}
+
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background-color: var(--accent);
+  color: var(--bg);
+}
+
+main {
+  max-width: 50rem;
+  margin: 0 auto;
+  padding: 3rem 1.25rem;
+}
+
+/* El portfolio ocupa la pantalla y queda centrado en vertical. */
+main.home {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 100dvh;
+  padding-block: 1.5rem;
+}
+
+.comment {
+  color: var(--muted);
+}
+
+/* Portfolio */
+
+.fetch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2rem;
+}
+
+/* Logo de fastfetch: mide lo mismo que las 11 líneas de info. La fogata tapa la foto hasta que se revela. */
+.logo {
+  display: grid;
+  height: 11lh;
+  aspect-ratio: 1;
+}
+
+.logo > * {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  transition: opacity 0.6s steps(6);
+}
+
+.profile {
+  object-fit: cover;
+  cursor: pointer;
+}
+
+.logo:not(.face) .profile,
+.logo.face .campfire {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.info .title {
+  color: var(--accent);
+}
+
+.info .rule {
+  color: var(--dim);
+}
+
+.info dl div {
+  display: flex;
+}
+
+.info dt {
+  min-width: 10ch;
+  color: var(--muted);
+}
+
+.hl {
+  color: var(--accent);
+}
+
+.about {
+  margin-top: 2.5rem;
+}
+
+.about p {
+  position: relative;
+  padding-left: 4ch;
+}
+
+.about p::before {
+  content: attr(data-ln);
+  position: absolute;
+  left: 0;
+  width: 2ch;
+  text-align: right;
+  color: var(--dim);
+  user-select: none;
+}
+
+.about .current {
+  background-color: var(--surface);
+}
+
+.about .current::before {
+  color: var(--accent);
+}
+
+.about .eob {
+  min-height: 1lh;
+}
+
+.about .eob::before {
+  content: "~";
+  text-align: left;
+}
+
+.todo {
+  color: var(--accent);
+}
+
+.cursor {
+  display: inline-block;
+  background-color: var(--accent);
+  color: var(--bg);
+  animation: blink 1.2s steps(1) infinite;
+}
+
+::highlight(cursor) {
+  background-color: var(--accent);
+  color: var(--bg);
+}
+
+@keyframes blink {
+  50% {
+    background-color: transparent;
+    color: inherit;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor {
+    animation: none;
+  }
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1.5rem;
+  margin-top: 1.25rem;
+}
+
+main > footer:not(.man-ft) {
+  margin-top: 1rem;
+  font-size: 0.75rem;
+  color: var(--dim);
+}
+
+/* campfire.js la dispara a los 22 minutos, antes de recargar la página. */
+body.supernova::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle at 70% 20%, #fff, #e0f2fe 30%, #7dd3fc);
+  animation: supernova 3s ease-in forwards;
+}
+
+@keyframes supernova {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.campfire {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.campfire:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.campfire canvas {
+  display: block;
+  width: 100%;
+  image-rendering: pixelated;
+}
+
+/* Statusline y cmdline de nvim, compartidas por portfolio y blog. */
+
+.statusline {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.5rem;
+  background-color: var(--surface);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.statusline > span {
+  padding: 0 1ch;
+  color: var(--muted);
+}
+
+/* Bloque de modo como lualine, pero apagado: fondo apenas más claro y texto naranja. */
+.statusline .mode {
+  background-color: #262626;
+  color: var(--accent);
+}
+
+.cmdline {
+  min-height: 1lh;
+  padding: 0.1rem 1ch;
+  font-size: 0.8rem;
+}
+
+.cmdline a {
+  color: var(--muted);
+}
+
+/* editor.js muestra mensajes en la cmdline, como :echo. */
+.cmdline .msg,
+.statusline.echo + .cmdline a {
+  display: none;
+}
+
+.statusline.echo + .cmdline .msg {
+  display: inline;
+  color: var(--muted);
+}
+
+/* Blog: man pages leídas en nvim */
+
+.man-hd,
+.man-ft {
+  display: flex;
+  justify-content: space-between;
+  gap: 1ch;
+  color: var(--muted);
+}
+
+.man-hd .t,
+.man-ft .t {
+  text-transform: uppercase;
+}
+
+.man-ft {
+  margin-top: 3rem;
+}
+
+.man-ft a {
+  color: var(--muted);
+}
+
+.sh {
+  margin-top: 1.75rem;
+  font-size: inherit;
+  font-weight: 700;
+  color: var(--bright);
+}
+
+.ind {
+  padding-left: 7ch;
+}
+
+.sec {
+  color: var(--muted);
+}
+
+.files div {
+  display: flex;
+  gap: 2ch;
+}
+
+.files dt {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.man > .statusline {
+  position: sticky;
+  bottom: 0;
+  margin-top: 2rem;
+}
+
+.err {
+  color: #ef4444;
+}
+
+/* Texto de los posts */
+
+.prose {
+  max-width: calc(66ch + 7ch);
+  font-family: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  font-size: 1.05rem;
+  line-height: 1.7;
+}
+
+.prose > * + * {
+  margin-top: 1rem;
+}
+
+.prose h2,
+.prose h3 {
+  position: relative;
+  margin-top: 2.25rem;
+  font-family: "Iosevka", monospace;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--bright);
+}
+
+.prose h2 {
+  text-transform: uppercase;
+}
+
+.prose .anchor {
+  position: absolute;
+  left: -2ch;
+  color: var(--dim);
+  text-decoration: none;
+  opacity: 0;
+}
+
+.prose h2:hover .anchor,
+.prose h3:hover .anchor,
+.prose .anchor:focus-visible {
+  opacity: 1;
+}
+
+.prose code,
+.prose pre {
+  font-family: "Iosevka", monospace;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.prose :not(pre) > code {
+  color: var(--accent-soft);
+}
+
+.prose pre {
+  padding: 1rem;
+  overflow-x: auto;
+  background-color: var(--surface) !important;
+}
+
+.prose pre.mermaid {
+  display: flex;
+  justify-content: center;
+  background-color: transparent !important;
+}
+
+/* Oculta el texto crudo hasta que Mermaid dibuja el diagrama. */
+.prose pre.mermaid:not([data-processed]) {
+  visibility: hidden;
+}
+
+.prose blockquote {
+  position: relative;
+  padding-left: 2ch;
+  color: #9ca3af;
+}
+
+.prose blockquote::before {
+  content: ">";
+  position: absolute;
+  left: 0;
+  color: var(--dim);
+}
+
+.prose ul,
+.prose ol {
+  padding-left: 2.5ch;
+}
+
+.prose img {
+  margin-inline: auto;
+}
+
+.prose .math {
+  overflow-x: auto;
+}
+
+.giallo-l {
+  display: inline-block;
+  min-height: 1lh;
+  width: 100%;
+}
+
+.giallo-ln {
+  display: inline-block;
+  user-select: none;
+  margin-right: 0.4em;
+  padding: 0.4em;
+  min-width: 3ch;
+  text-align: right;
+  opacity: 0.8;
+}
+
+@media (max-width: 640px) {
+  main {
+    padding: 1.5rem 1rem;
+  }
+
+  .logo {
+    height: auto;
+    width: 12rem;
+  }
+
+  .ind {
+    padding-left: 2ch;
+  }
+
+  .files div {
+    flex-direction: column;
+    gap: 0;
+    margin-bottom: 0.5rem;
+  }
+
+  .man-hd .mid {
+    display: none;
+  }
+}
+
+.prose .eof {
+  margin-top: 2rem;
+  font-family: "Iosevka", monospace;
+  font-size: 0.8rem;
+  color: var(--dim);
+}

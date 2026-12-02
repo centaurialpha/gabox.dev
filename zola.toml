@@ -1,0 +1,17 @@
+base_url = "https://gabox.dev"
+title = "gabox"
+description = "Gabriel Acosta (gabox), software developer."
+default_language = "es"
+
+compile_sass = false
+build_search_index = false
+
+generate_feeds = true
+feed_filenames = ["atom.xml"]
+
+taxonomies = [{ name = "tags", feed = true }]
+
+[markdown.highlighting]
+error_on_missing_language = true
+style = "inline"
+theme = "vesper"

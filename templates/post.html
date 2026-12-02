@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page.title }} | {{ config.title }}{% endblock %}
+{% block description %}{{ page.description | default(value=config.description) }}{% endblock %}
+{% block og %}
+<meta property="og:type" content="article" />
+<meta property="og:url" content="{{ page.permalink }}" />
+<meta property="og:title" content="{{ page.title }}" />
+<meta property="og:description" content="{{ page.description | default(value=config.description) }}" />
+{% endblock %}
+{% block st %}{{ page.slug }}(7){% endblock %}
+
+{% block content %}
+<header class="man-hd"><span class="t">{{ page.slug }}(7)</span><span class="mid">gabox notes</span><span class="t">{{ page.slug }}(7)</span></header>
+
+<h2 class="sh">NAME</h2>
+<div class="ind"><p>{{ page.title }}{% if page.description %} - {{ page.description }}{% endif %}</p></div>
+
+<h2 class="sh">DESCRIPTION</h2>
+<article class="ind prose">
+  {{ page.content | safe }}
+  <p class="eof" aria-hidden="true">EOF</p>
+</article>
+
+<h2 class="sh">SEE ALSO</h2>
+<div class="ind"><p>{% for tag in page.taxonomies.tags | default(value=[]) %}<a href="{{ get_taxonomy_url(kind='tags', name=tag) }}">{{ tag }}</a>(7), {% endfor %}<a href="/blog/">blog</a>(7)</p></div>
+
+<footer class="man-ft">
+  <span><a href="/">gabox.dev</a></span>
+  <span class="mid">{{ page.date | date(format="%Y-%m-%d") }}{% if page.updated %} (mod {{ page.updated | date(format="%Y-%m-%d") }}){% endif %} · {{ page.reading_time }} min</span>
+  <span class="t">{{ page.slug }}(7)</span>
+</footer>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+
+{% block title %}404 | {{ config.title }}{% endblock %}
+{% block og %}{% endblock %}
+{% block st %}404{% endblock %}
+
+{% block content %}
+<p class="err">No manual entry for <span class="path"></span></p>
+
+<h2 class="sh">SEE ALSO</h2>
+<div class="ind"><p><a href="/">gabox</a>(1), <a href="/blog/">blog</a>(7)</p></div>
+
+<script>
+  for (const node of document.querySelectorAll(".path")) node.textContent = location.pathname;
+</script>
+{% endblock %}
