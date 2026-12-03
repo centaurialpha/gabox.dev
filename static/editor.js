@@ -2,6 +2,7 @@ const rows = [...document.querySelectorAll(".about p:not(.eob)")];
 const pos = document.querySelector(".pos");
 const statusline = document.querySelector(".statusline");
 const msg = document.querySelector(".msg");
+const mode = document.querySelector(".statusline .mode");
 const arrows = { ArrowLeft: "h", ArrowDown: "j", ArrowUp: "k", ArrowRight: "l" };
 
 let row = rows.findIndex((r) => r.classList.contains("current"));
@@ -97,6 +98,31 @@ const commands = {
   q: () => "E37: No write since last change (add ! to override)",
 };
 let cmd = null;
+// Lo que escribió el usuario, para que Tab recorra las coincidencias sin perder el prefijo.
+let typed = "";
+let tabIndex = -1;
+
+const matches = () => (typed ? Object.keys(commands).filter((name) => name.startsWith(typed)) : []);
+
+// Sugerencia en gris como fish: el resto de la primera coincidencia. Tab recorre, flecha derecha acepta.
+// Como en vim, mientras se escribe el comando el cursor deja el buffer y pasa a la cmdline.
+function renderCmd() {
+  clearTimeout(echoTimer);
+  statusline.classList.toggle("echo", cmd !== null);
+  document.documentElement.classList.toggle("cmdmode", cmd !== null);
+  mode.textContent = cmd === null ? "NOR" : "CMD";
+  if (cmd === null) return;
+  window.CSS.highlights?.delete("cursor");
+  const [first] = tabIndex === -1 ? matches() : [];
+  const rest = first?.slice(cmd.length) ?? "";
+  const cursor = document.createElement("span");
+  cursor.className = "cmd-cursor";
+  cursor.textContent = rest[0] ?? " ";
+  const ghost = document.createElement("span");
+  ghost.className = "ghost";
+  ghost.textContent = rest.slice(1);
+  msg.replaceChildren(`:${cmd}`, cursor, ghost);
+}
 
 document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -107,15 +133,25 @@ document.addEventListener("keydown", (e) => {
     const run = commands[cmd.trim()];
     echo(run ? run() : `E492: Not an editor command: ${cmd}`);
     cmd = null;
+    document.documentElement.classList.remove("cmdmode");
+    mode.textContent = "NOR";
     return;
   }
-  if (e.key === "Escape" || (e.key === "Backspace" && !cmd)) cmd = null;
-  else if (e.key === "Backspace") cmd = cmd.slice(0, -1);
-  else if (cmd === null) cmd = "";
-  else if (e.key.length === 1) cmd += e.key;
-  clearTimeout(echoTimer);
-  msg.textContent = `:${cmd ?? ""}`;
-  statusline.classList.toggle("echo", cmd !== null);
+  const found = matches();
+  if (e.key === "Tab" && found.length) {
+    tabIndex = (tabIndex + 1) % found.length;
+    cmd = found[tabIndex];
+  } else if (e.key === "ArrowRight" && tabIndex === -1 && found.length) {
+    cmd = typed = found[0];
+  } else {
+    if (e.key === "Escape" || (e.key === "Backspace" && !cmd)) cmd = null;
+    else if (e.key === "Backspace") cmd = cmd.slice(0, -1);
+    else if (cmd === null) cmd = "";
+    else if (e.key.length === 1) cmd += e.key;
+    typed = cmd ?? "";
+    tabIndex = -1;
+  }
+  renderCmd();
 });
 
 if (!("highlights" in CSS)) {
@@ -137,7 +173,9 @@ if (!("highlights" in CSS)) {
     clearInterval(timer);
     if (!blinks) return;
     timer = setInterval(() => {
-      if (CSS.highlights.has("cursor")) CSS.highlights.delete("cursor");
+      // en modo comando el cursor vive en la cmdline: el del buffer queda apagado
+      const cmdMode = document.documentElement.classList.contains("cmdmode");
+      if (cmdMode || CSS.highlights.has("cursor")) CSS.highlights.delete("cursor");
       else CSS.highlights.set("cursor", cursor);
     }, 600);
   };

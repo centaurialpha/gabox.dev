@@ -231,6 +231,19 @@ main.home {
   color: var(--bg);
 }
 
+/* Modo comando: el cursor del buffer se apaga y aparece en la cmdline. */
+.cmdmode .cursor {
+  animation: none;
+  background-color: transparent;
+  color: inherit;
+}
+
+.cmd-cursor {
+  white-space: pre;
+  background-color: var(--accent);
+  color: var(--bg);
+}
+
 @keyframes blink {
   50% {
     background-color: transparent;
@@ -344,6 +357,10 @@ body.supernova::after {
 .cmdline .msg,
 .statusline.echo + .cmdline a {
   display: none;
+}
+
+.cmdline .ghost {
+  color: var(--dim);
 }
 
 .statusline.echo + .cmdline .msg {
