@@ -211,15 +211,34 @@ button.addEventListener("click", music);
 
 logo.querySelector(".profile").addEventListener("click", () => logo.classList.remove("face"));
 
-draw();
-if (!still) {
-  setInterval(tick, 100);
-}
+// Solo anima si la escena está en pantalla y la pestaña visible: ahorra batería en celular.
+let onScreen = true;
+new IntersectionObserver(([entry]) => (onScreen = entry.isIntersecting)).observe(canvas);
 
-// Cada 22 minutos el sol explota y todo vuelve a empezar. ":supernova" lo adelanta.
+draw();
+if (!still) setInterval(() => onScreen && !document.hidden && tick(), 100);
+
+// Cada 22 minutos el sol explota y todo vuelve a empezar, sin recargar: la música sigue.
+// ":supernova" lo adelanta. editor.js escucha "loop" para devolver el cursor a su lugar.
+const LOOP_MS = 22 * 60 * 1000;
+let loopTimer;
+
 function supernova() {
+  if (document.body.classList.contains("supernova")) return;
+  clearTimeout(loopTimer);
   document.body.classList.add("supernova");
-  setTimeout(() => location.reload(), 3000);
+  setTimeout(() => {
+    toast = 0;
+    heat = 0;
+    charring = 0;
+    nova = null;
+    sparks.length = 0;
+    logo.classList.remove("face");
+    draw();
+    document.body.classList.remove("supernova");
+    document.dispatchEvent(new Event("loop"));
+    if (!still) loopTimer = setTimeout(supernova, LOOP_MS);
+  }, 3000);
 }
 document.addEventListener("supernova", supernova);
-if (!still) setTimeout(supernova, 22 * 60 * 1000);
+if (!still) loopTimer = setTimeout(supernova, LOOP_MS);

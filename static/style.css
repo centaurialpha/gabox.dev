@@ -343,10 +343,28 @@ body.supernova::after {
   color: var(--accent);
 }
 
+/* En modo comando el bloque se invierte, como lualine cambia de color por modo. */
+.cmdmode .statusline .mode {
+  background-color: var(--accent);
+  color: var(--bg);
+}
+
 .cmdline {
+  position: relative;
   min-height: 1lh;
   padding: 0.1rem 1ch;
   font-size: 0.8rem;
+  cursor: text;
+}
+
+/* Input oculto donde se escribe el comando; 16px evita el zoom de iOS al enfocarlo. */
+.cmd-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  font-size: 16px;
+  pointer-events: none;
 }
 
 .cmdline a {

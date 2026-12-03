@@ -104,6 +104,17 @@ let tabIndex = -1;
 
 const matches = () => (typed ? Object.keys(commands).filter((name) => name.startsWith(typed)) : []);
 
+// Se escribe en un input oculto: así hay teclado en celular y qutebrowser/Vimium pasan a modo
+// inserción en vez de comerse las teclas. Lo que se ve es msg, dibujado por renderCmd.
+const cmdline = document.querySelector(".cmdline");
+const input = document.createElement("input");
+input.className = "cmd-input";
+input.autocomplete = "off";
+input.autocapitalize = "off";
+input.spellcheck = false;
+input.setAttribute("aria-label", "command");
+cmdline.append(input);
+
 // Sugerencia en gris como fish: el resto de la primera coincidencia. Tab recorre, flecha derecha acepta.
 // Como en vim, mientras se escribe el comando el cursor deja el buffer y pasa a la cmdline.
 function renderCmd() {
@@ -124,35 +135,67 @@ function renderCmd() {
   msg.replaceChildren(`:${cmd}`, cursor, ghost);
 }
 
+function openCmd() {
+  cmd = typed = input.value = "";
+  tabIndex = -1;
+  input.focus();
+  renderCmd();
+}
+
+function closeCmd() {
+  cmd = null;
+  input.blur();
+  renderCmd();
+}
+
+const setCmd = (value) => {
+  cmd = input.value = value;
+  renderCmd();
+};
+
 document.addEventListener("keydown", (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (cmd === null && e.key !== ":") return;
+  if (e.ctrlKey || e.metaKey || e.altKey || cmd !== null || e.key !== ":") return;
   e.preventDefault();
   e.stopImmediatePropagation();
-  if (e.key === "Enter") {
-    const run = commands[cmd.trim()];
-    echo(run ? run() : `E492: Not an editor command: ${cmd}`);
-    cmd = null;
-    document.documentElement.classList.remove("cmdmode");
-    mode.textContent = "NOR";
-    return;
-  }
-  const found = matches();
-  if (e.key === "Tab" && found.length) {
-    tabIndex = (tabIndex + 1) % found.length;
-    cmd = found[tabIndex];
-  } else if (e.key === "ArrowRight" && tabIndex === -1 && found.length) {
-    cmd = typed = found[0];
-  } else {
-    if (e.key === "Escape" || (e.key === "Backspace" && !cmd)) cmd = null;
-    else if (e.key === "Backspace") cmd = cmd.slice(0, -1);
-    else if (cmd === null) cmd = "";
-    else if (e.key.length === 1) cmd += e.key;
-    typed = cmd ?? "";
-    tabIndex = -1;
-  }
-  renderCmd();
+  openCmd();
 });
+
+cmdline.addEventListener("click", (e) => {
+  if (cmd === null && !e.target.closest("a")) openCmd();
+});
+
+input.addEventListener("keydown", (e) => {
+  // las teclas del comando no llegan al buffer (hjkl, gg, etc.)
+  e.stopPropagation();
+  const found = matches();
+  if (e.key === "Enter") {
+    e.preventDefault();
+    const name = cmd.trim();
+    closeCmd();
+    const run = commands[name];
+    echo(run ? run() : `E492: Not an editor command: ${name}`);
+  } else if (e.key === "Escape" || (e.key === "Backspace" && !input.value)) {
+    e.preventDefault();
+    closeCmd();
+  } else if (e.key === "Tab") {
+    e.preventDefault();
+    if (!found.length) return;
+    tabIndex = (tabIndex + 1) % found.length;
+    setCmd(found[tabIndex]);
+  } else if (e.key === "ArrowRight" && tabIndex === -1 && found.length) {
+    e.preventDefault();
+    typed = found[0];
+    setCmd(found[0]);
+  }
+});
+
+input.addEventListener("input", () => {
+  typed = input.value;
+  tabIndex = -1;
+  setCmd(input.value);
+});
+
+input.addEventListener("blur", () => cmd !== null && closeCmd());
 
 if (!("highlights" in CSS)) {
   // Sin Highlight API: cursor fijo en su posición inicial.
@@ -208,6 +251,14 @@ if (!("highlights" in CSS)) {
     row = target;
     want = Math.min(before + offset, len() - 1);
     render();
+  });
+
+  // Después de la supernova todo vuelve a empezar, el cursor también.
+  const start = { row, want };
+  document.addEventListener("loop", () => {
+    ({ row, want } = start);
+    render();
+    echo("the loop starts again");
   });
 
   render();

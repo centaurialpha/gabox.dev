@@ -13,7 +13,9 @@
 </div>
 
 <h2 class="sh">SEE ALSO</h2>
-<div class="ind"><p><a href="/">gabox</a>(1), <a href="/tags/">tags</a>(7), <a href="/atom.xml">rss</a>(5)</p></div>
+{# Sin posts con tags Zola no genera /tags/: el link daría 404. #}
+{% set tags = get_taxonomy(kind="tags") %}
+<div class="ind"><p><a href="/">gabox</a>(1), {% if tags.items %}<a href="/tags/">tags</a>(7), {% endif %}<a href="/atom.xml">rss</a>(5)</p></div>
 
 <footer class="man-ft"><span><a href="/">gabox.dev</a></span><span class="mid">served from a raspberry pi</span><span class="t">blog(7)</span></footer>
 {% endblock %}

@@ -6,7 +6,7 @@
     <link rel="icon" href="/favicon.ico" />
     <link rel="preload" href="/iosevka-400.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/atkinson-normal.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/style.css" />
+    <link rel="stylesheet" href="{{ get_url(path='style.css', cachebust=true) }}" />
     <link rel="alternate" type="application/atom+xml" title="{{ config.title }}" href="{{ get_url(path='atom.xml', trailing_slash=false) }}" />
     <title>{% block title %}{{ config.title }} blog{% endblock %}</title>
     <meta name="description" content="{% block description %}{{ config.description }}{% endblock %}" />
@@ -28,6 +28,6 @@
         <span class="pos">All</span>
       </div>
     </main>
-    <script type="module" src="/blog.js"></script>
+    <script type="module" src="{{ get_url(path='blog.js', cachebust=true) }}"></script>
   </body>
 </html>
