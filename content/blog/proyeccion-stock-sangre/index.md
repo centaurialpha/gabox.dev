@@ -1,0 +1,202 @@
++++
+title = "proyección de stock de sangre con machine learning"
+description = "cómo Hemara se anticipa"
+date = 2026-12-11
+[extra]
+image = "stock.png"
+[taxonomies]
+tags = ["python", "machine-learning", "hemara"]
++++
+
+> **Disclaimer:** los gráficos usan datos de ejemplo, las capturas son de un entorno de prueba y algunos fragmentos de código están simplificados.
+
+Hace un tiempo que venimos trabajando[^marisel] en [Hemara](https://hemara.ar), un sistema de medicina transfusional pensado para bancos de sangre y servicios de hemoterapia. La idea es saber en todo momento dónde está cada bolsa y qué pasó, etc etc.
+
+Una de las partes que más disfruté hacer fue la proyección de stock.
+
+## el problema
+
+Cada centro/institución/servicio define un stock mínimo por grupo sanguíneo. Si `O+` baja de, por ejemplo, 15 bolsas, hay que convocar donantes o pedirle a otro centro, y eso, es tiempo. Si te enterás el jueves de que el viernes no vas a tener `O+`, ya es tarde.
+
+Por eso sirve saber con anticipación si algún grupo va a quedar corto, en por ejemplo, esta semana.
+
+La cuenta en sí es simple, día por día:
+
+```
+stock de mañana = stock de hoy - lo ya reservado - lo que se calcula que va a salir
+```
+
+La parte difícil es saber cuánto se va a usar cada día. Para eso, el sistema aplica machine learning sobre la historia de consumo de cada centro.
+
+## cómo es el consumo
+
+Este es el consumo de `O+` de un centro durante seis semanas:
+
+![consumo diario de O+, con los fines de semana en gris](serie.png)
+
+Entre semana salen 3 o 4 bolsas y el domingo casi ninguna, porque las cirugías programadas son de lunes a viernes. Un promedio de 2,7 por día da bien el total de la semana, pero día por día queda lejos. Para un domingo da 2,7 y sale 0 o 1.
+
+Además, no todos los grupos se comportan igual. `AB-` sale cada tanto, con muchos días en cero y de repente una o dos bolsas. En ese caso buscar un patrón semanal no tiene mucho sentido.
+
+## cinco modelos simples
+
+En lugar de un modelo grande, Hemara usa cinco modelos simples:
+
+| modelo | qué hace |
+|---|---|
+| promedio del último mes | suma 30 días y divide por 30 |
+| promedio por día de la semana | para los lunes, el promedio de los últimos lunes |
+| suavizado exponencial | un promedio que le da más peso a los últimos días |
+| suavizado por día de la semana | los dos anteriores juntos, un [Holt-Winters](https://otexts.com/fpp3/holt-winters.html) sin tendencia |
+| TSB | para consumo intermitente, como `AB-` |
+
+Están escritos en Python puro, sin numpy ni pandas. Cada uno es una función que recibe la historia y devuelve el pronóstico. Por ejemplo, el del día de la semana:
+
+```python
+def weekday_average(train: list[int], days: list[int], future: list[int]) -> list[float]:
+    by_weekday = _by_weekday(train, days)
+    overall = _mean(train[-30:])
+    return [by_weekday.get(weekday, overall) for weekday in future]
+```
+
+`days` y `future` traen el día de la semana de cada fecha (0 es lunes y 6 es domingo). Eso permite tratar los feriados como domingos. En un lunes feriado casi no hay transfusiones, y si lo contara como lunes bajaría el promedio de todos los lunes. Los feriados salen de la librería [holidays](https://pypi.org/project/holidays/).
+
+El que más me gusta es TSB (Teunter, Syntetos y Babai[^tsb]). En lugar de promediar una serie llena de ceros, calcula por separado cuántas bolsas salen los días que hay consumo y con qué frecuencia hay consumo, y multiplica las dos cosas:
+
+```python
+def intermittent(train: list[int], days: list[int], future: list[int]) -> list[float]:
+    nonzero = [bags for bags in train if bags > 0]
+    if not nonzero:
+        return [0.0] * len(future)
+    size = _mean(nonzero)
+    probability = len(nonzero) / len(train)
+    alpha, beta = 0.1, 0.1
+    for bags in train:
+        if bags > 0:
+            size = alpha * bags + (1 - alpha) * size
+            probability = beta + (1 - beta) * probability
+        else:
+            probability = (1 - beta) * probability
+    return [probability * size] * len(future)
+```
+
+## el examen
+
+Tener cinco modelos no sirve de mucho si no sabés cuál usar. Por eso el sistema elige solo, para cada grupo de cada centro, según su propia historia.
+
+Para elegir, les toma un examen con preguntas cuya respuesta ya conoce. En la literatura se lo llama [*rolling-origin backtest*](https://otexts.com/fpp3/tscv.html)[^tashman].
+
+El sistema vuelve cuatro semanas atrás y hace de cuenta que es ese día. Le pide a cada modelo que calcule la semana siguiente con lo que se sabía hasta ahí, mira lo que salió y anota el error. Después avanza un día y repite hasta llegar a hoy. Gana el que menos se equivocó.
+
+En código queda así:
+
+```python
+def backtest(history: list[int], days: list[int], method: Method) -> float:
+    n = len(history)
+    errors = []
+    for origin in range(n - TEST_DAYS, n - HORIZON + 1):
+        predicted = method(history[:origin], days[:origin], days[origin : origin + HORIZON])
+        actual = history[origin : origin + HORIZON]
+        errors += [abs(forecast - real) for forecast, real in zip(predicted, actual, strict=True)]
+    return sum(errors) / len(errors)
+```
+
+Como cada modelo recibe solo `history[:origin]`, nunca ve los días que tiene que calcular. Para medir el error uso el MAE, el promedio de la diferencia entre lo pronosticado y lo que pasó, sin importar el signo. Tiene la ventaja de leerse directamente en bolsas por día:
+
+{% <math> %}
+\text{MAE} = \frac{1}{N} \sum_{t} \left| \hat{y}_t - y_t \right|
+{% </math> %}
+
+Este es el resultado de cada modelo en `O+` y en `AB-`:
+
+![desvío por día de cada modelo en O+ y en AB-, el elegido en verde](examen.png)
+
+En `O+` ganan los que tienen en cuenta el día de la semana, con la mitad de error que el promedio. En `AB-` gana TSB. Si hay empate gana el más simple. Como el examen se toma cada vez que se abre la pantalla, si el centro cambia de ritmo también cambia el ganador.
+
+## ganarle al promedio
+
+Un error de 0,46 bolsas por día no dice mucho por sí solo. En `O+`, que sale casi 3 bolsas por día, es poco. En un grupo que sale una vez por semana sería mucho. Lo útil es compararlo contra el modelo más básico, el promedio del último mes:
+
+{% <math> %}
+\text{skill} = 1 - \frac{\text{MAE}_{\text{elegido}}}{\text{MAE}_{\text{promedio}}}
+{% </math> %}
+
+Si da 0,53, el modelo se equivocó un 53% menos que el promedio, y eso sí se puede comparar entre grupos o entre centros. Además, el promedio es uno de los cinco que compiten, así que el elegido nunca puede ser peor que él.
+
+En este gráfico está lo que pronosticó el modelo cada día con los datos del día anterior, lo que salió y el pronóstico de los próximos 14 días:
+
+![lo que pronosticó el modelo cada día contra lo que salió, y los próximos 14 días](consumo.png)
+
+## la franja
+
+Un pronóstico de un solo número no dice cuánto confiar en él. Por eso le agregué un margen, y para calcularlo aprovecho el mismo examen. En cada punto de partida anoto cuánto se equivocó el modelo en el acumulado a 1 día, a 2 días y así hasta 14. Con los percentiles 10 y 90 de esos errores armo una franja, y 8 de cada 10 veces lo que salió cayó adentro.
+
+No asumo que los errores sigan una distribución normal. La franja sale directamente de lo que pasó, y alcanza con `statistics.quantiles` de la stdlib:
+
+```python
+cuts = quantiles(misses[days_ahead], n=10, method="inclusive")
+next_low = max(total + cuts[0], low_total)
+next_high = max(total + cuts[-1], high_total)
+```
+
+La franja se abre con los días porque el error se acumula. Si al modelo le fue bien en el examen es angosta, y si no, es ancha y avisa que hay que tomar la línea con cuidado.
+
+Con todo junto, la proyección de stock queda así:
+
+![stock de O+ menos el consumo previsto, con la franja y el mínimo del centro](stock.png)
+
+## cómo se ve en Hemara
+
+En la pantalla de stock, la matriz tiene una columna que indica qué grupos cruzan el mínimo en los próximos 7 días:
+
+<img src="hemara-matriz.png" alt="matriz de stock de Hemara con la columna de próximos 7 días" width="570">
+
+Al costado aparece la proyección del grupo seleccionado, con la franja y el mínimo en línea punteada:
+
+<img src="hemara-proyeccion.png" alt="proyección de O+ a 14 días en Hemara" width="480">
+
+En la vista Consumo se ve cómo le fue al modelo. Las barras son lo que salió y la línea lo que se había pronosticado. El 8 de diciembre fue feriado y el modelo lo tomó como domingo:
+
+<img src="hemara-consumo.png" alt="consumo diario de O+ en Hemara, con el pronóstico" width="480">
+
+El botón con el signo de pregunta muestra qué modelo se eligió y cuánto se equivocó cada uno. Quería que se pudiera ver de dónde sale cada número:
+
+<img src="hemara-metodos.png" alt="detalle de cómo se calculó, con el examen de los cinco métodos" width="385">
+
+## por qué no Prophet ni una red neuronal
+
+[Prophet](https://facebook.github.io/prophet/), [LightGBM](https://lightgbm.readthedocs.io) o una red neuronal necesitan años de datos, y un centro que empieza a usar Hemara tiene semanas o meses. Con tan pocos datos aprenden el ruido y terminan equivocándose más que un promedio. Además suman dependencias pesadas a un sistema que a veces corre en un servidor chico dentro del mismo centro, y es difícil explicarle a quien lo usa de dónde sale cada número.
+
+Si en algún momento hace falta, agregar otro modelo es simple. Es una función más en el diccionario de métodos, entra al examen y, si se equivoca menos, gana. Si algún día un centro tiene años de historia, se puede sumar uno más grande a competir.
+
+Si hay pocos datos, el sistema no fuerza un pronóstico. El examen necesita seis semanas de historia, cuatro para el examen y dos de historia para arrancar. Con menos, uso el promedio y lo aclaro en pantalla. Si no hubo ninguna salida, no se dibuja el consumo.
+
+## medirlo de verdad
+
+El examen mide contra el pasado, pero lo que quiero saber es si funciona en el día a día de un banco de sangre. Para eso hay una tarea de [Celery](https://docs.celeryq.dev) que corre todos los días a las 5 de la mañana. Por cada grupo guarda lo que pronosticó el sistema ese día, con el consumo previsto, la franja, el stock del momento y si avisaba que iba a cruzar el mínimo. También guarda lo que habría dicho el promedio del último mes, para tener con qué comparar. Simplificada, la tarea es así:
+
+```python
+@shared_task
+def guardar_pronosticos():
+    for centro in centros_activos():
+        guardar_pronostico_del_dia.delay(centro.id)
+```
+
+Los pronósticos guardados no se muestran en la pantalla. Una semana después, cuando ya se sabe qué salió, un reporte los compara con lo que se consumió. Con números de ejemplo, para glóbulos rojos se ve así:
+
+```
+glóbulos rojos: 84 pronósticos con su semana pasada
+  Desvío por día: 0.41 (el promedio del último mes, 0.88)
+  53% menos que el promedio
+  Dentro de la franja: 67 de 84
+  Quedó bajo el mínimo: 3 veces, con aviso 3
+  Anticipación del aviso (mediana): 5 días
+```
+
+Con eso veo si el error del día a día se parece al del examen, si lo que pasó cae dentro de la franja más o menos 8 de cada 10 veces y, cada vez que un grupo quedó bajo el mínimo, si hubo aviso y con cuántos días de anticipación. Cuando haya varios meses de uso en un centro, la idea es publicar estos números.
+
+La proyección sirve para la logística del stock y no sugiere qué bolsa transfundir a cada paciente. Esa es una decisión clínica, y un software que la toma pasa a ser un producto médico regulado por la [ANMAT](https://www.argentina.gob.ar/anmat). Por eso la pantalla aclara que es una sugerencia logística.
+
+[^marisel]: Hemara lo hacemos con [Marisel Diaz](https://www.instagram.com/mariseldiaz_04/).
+[^tsb]: Teunter, Syntetos y Babai (2011). *Intermittent demand: Linking forecasting to inventory obsolescence*. European Journal of Operational Research, 214(3).
+[^tashman]: Tashman (2000). *Out-of-sample tests of forecasting accuracy: an analysis and review*. International Journal of Forecasting, 16(4).

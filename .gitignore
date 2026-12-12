@@ -6,3 +6,6 @@ nginx.conf
 
 # zola build output
 public/
+
+# python
+__pycache__/

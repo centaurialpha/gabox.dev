@@ -68,19 +68,12 @@ const echo = (text) => {
   clearTimeout(echoTimer);
   echoTimer = setTimeout(() => statusline.classList.remove("echo"), 2000);
 };
+// campfire.js avisa cómo quedó el malvavisco.
+document.addEventListener("echo", (event) => echo(event.detail));
 
-// Cmdline mínima. ":e gabox.webp" revela la foto que tapa la fogata.
-const logo = document.querySelector(".logo");
+// Cmdline mínima.
 const commands = {
-  "e gabox.webp": () => {
-    logo.classList.add("face");
-    return '"gabox.webp" 450x452';
-  },
-  "e campfire.js": () => {
-    logo.classList.remove("face");
-    return '"campfire.js" [readonly]';
-  },
-  help: () => "try :e gabox.webp, :play or :help supernova",
+  help: () => "try :play or :help supernova",
   // campfire.js abre el reproductor de Spotify.
   play: () => {
     document.dispatchEvent(new Event("music"));
@@ -91,6 +84,8 @@ const commands = {
     return "";
   },
   "help supernova": () => "every 22 minutes it all starts over. :supernova if you can't wait",
+  // No figura en :help; aparece con Tab después de "help ".
+  "help loop": () => "22 minutes: a fire, the stars, then it ends. you wake up knowing a bit more",
   supernova: () => {
     document.dispatchEvent(new Event("supernova"));
     return "";
@@ -173,7 +168,9 @@ input.addEventListener("keydown", (e) => {
     const name = cmd.trim();
     closeCmd();
     const run = commands[name];
-    echo(run ? run() : `E492: Not an editor command: ${name}`);
+    // Un comando que devuelve "" no pisa lo que haya mostrado otro script (ej. :supernova).
+    const out = run ? run() : `E492: Not an editor command: ${name}`;
+    if (out) echo(out);
   } else if (e.key === "Escape" || (e.key === "Backspace" && !input.value)) {
     e.preventDefault();
     closeCmd();
@@ -258,7 +255,7 @@ if (!("highlights" in CSS)) {
   document.addEventListener("loop", () => {
     ({ row, want } = start);
     render();
-    echo("the loop starts again");
+    echo("the loop starts again ::)");
   });
 
   render();

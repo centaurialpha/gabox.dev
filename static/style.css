@@ -118,8 +118,10 @@ main.home {
   gap: 2rem;
 }
 
-/* Logo de fastfetch: mide lo mismo que las 11 líneas de info. La fogata tapa la foto hasta que se revela. */
+/* Logo de fastfetch: mide lo mismo que las 11 líneas de info. */
 .logo {
+  position: relative;
+  isolation: isolate;
   display: grid;
   height: 11lh;
   aspect-ratio: 1;
@@ -129,15 +131,19 @@ main.home {
   grid-area: 1 / 1;
   width: 100%;
   height: 100%;
-  transition: opacity 0.6s steps(6);
 }
 
-.profile {
-  object-fit: cover;
-  cursor: pointer;
+/* Cielo de la fogata: se sale de la caja del logo para que la escena no se lea como un cuadrado. */
+.logo > .sky {
+  position: absolute;
+  z-index: -1;
+  width: auto;
+  height: auto;
+  image-rendering: pixelated;
+  pointer-events: none;
 }
 
-/* Pista para pantallas táctiles, donde el title de la fogata no se ve. Se va al revelar la foto. */
+/* Pista para pantallas táctiles, donde el title de la fogata no se ve. */
 .hint {
   display: none;
   width: 100%;
@@ -147,15 +153,9 @@ main.home {
 }
 
 @media (hover: none) and (max-width: 640px) {
-  .logo:not(.face) + .hint {
+  .logo + .hint {
     display: block;
   }
-}
-
-.logo:not(.face) .profile,
-.logo.face .campfire {
-  opacity: 0;
-  pointer-events: none;
 }
 
 .info .title {
@@ -264,12 +264,6 @@ main.home {
   margin-top: 1.25rem;
 }
 
-main > footer:not(.man-ft) {
-  margin-top: 1rem;
-  font-size: 0.75rem;
-  color: var(--dim);
-}
-
 /* Reproductor de :play, flotando abajo a la derecha. */
 .player {
   position: fixed;
@@ -302,8 +296,10 @@ body.supernova::after {
   }
 }
 
+/* campfire.js ajusta el ancho del canvas a un múltiplo entero; el sobrante queda arriba y a los lados. */
 .campfire {
-  display: block;
+  display: grid;
+  place-items: end center;
   padding: 0;
   border: 0;
   background: none;
@@ -317,7 +313,6 @@ body.supernova::after {
 
 .campfire canvas {
   display: block;
-  width: 100%;
   image-rendering: pixelated;
 }
 
@@ -396,28 +391,37 @@ body.supernova::after {
   color: var(--muted);
 }
 
-.man-hd .t,
+/* El nombre de la página va una sola vez, arriba a la izquierda. */
 .man-ft .t {
-  text-transform: uppercase;
+  display: none;
 }
 
 .man-ft {
   margin-top: 3rem;
 }
 
-.man-ft a {
+.man-ft a,
+.man-hd a {
   color: var(--muted);
 }
 
 .sh {
   margin-top: 1.75rem;
   font-size: inherit;
-  font-weight: 700;
-  color: var(--bright);
+  font-weight: 400;
+  color: var(--muted);
+  text-transform: lowercase;
 }
 
+/* En rem y no en ch: el texto del post usa otra letra y el ch cambia de ancho. */
 .ind {
-  padding-left: 7ch;
+  padding-left: 3.5rem;
+}
+
+.post-title {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--bright);
 }
 
 .sec {
@@ -434,10 +438,11 @@ body.supernova::after {
   color: var(--muted);
 }
 
-.man > .statusline {
+.man > .bar {
   position: sticky;
   bottom: 0;
   margin-top: 2rem;
+  background-color: var(--bg);
 }
 
 .err {
@@ -447,7 +452,7 @@ body.supernova::after {
 /* Texto de los posts */
 
 .prose {
-  max-width: calc(66ch + 7ch);
+  max-width: calc(66ch + 3.5rem);
   font-family: "Atkinson Hyperlegible Next", system-ui, sans-serif;
   font-size: 1.05rem;
   line-height: 1.7;
@@ -467,8 +472,16 @@ body.supernova::after {
   color: var(--bright);
 }
 
-.prose h2 {
-  text-transform: uppercase;
+/* Secciones numeradas, como las subsecciones de una man page. */
+.prose {
+  counter-reset: sec;
+}
+
+.prose h2::before {
+  counter-increment: sec;
+  content: counter(sec) ". ";
+  font-weight: 400;
+  color: var(--muted);
 }
 
 .prose .anchor {
@@ -483,6 +496,13 @@ body.supernova::after {
 .prose h3:hover .anchor,
 .prose .anchor:focus-visible {
   opacity: 1;
+}
+
+/* Sin mouse no hay hover: el # queda siempre a la vista para poder copiar el link. */
+@media (hover: none) {
+  .prose .anchor {
+    opacity: 1;
+  }
 }
 
 .prose code,
@@ -508,6 +528,39 @@ body.supernova::after {
   background-color: transparent !important;
 }
 
+/* Imágenes y diagramas se amplían con un click (blog.js). */
+.prose img,
+.prose pre.mermaid svg {
+  cursor: zoom-in;
+}
+
+.zoom {
+  max-width: 95vw;
+  max-height: 95vh;
+  padding: 0;
+  border: 1px solid var(--dim);
+  background-color: var(--bg);
+  cursor: zoom-out;
+}
+
+.zoom::backdrop {
+  background-color: rgb(0 0 0 / 0.85);
+}
+
+.zoom > * {
+  display: block;
+  width: auto;
+  max-width: 90vw;
+  max-height: 90vh;
+  margin: 0;
+}
+
+.zoom > svg {
+  width: 90vw;
+  height: 90vh;
+  padding: 1rem;
+}
+
 /* Oculta el texto crudo hasta que Mermaid dibuja el diagrama. */
 .prose pre.mermaid:not([data-processed]) {
   visibility: hidden;
@@ -524,6 +577,58 @@ body.supernova::after {
   position: absolute;
   left: 0;
   color: var(--dim);
+}
+
+.prose table {
+  border-collapse: collapse;
+}
+
+.prose th,
+.prose td {
+  padding: 0.25rem 2ch 0.25rem 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.prose th {
+  font-family: "Iosevka", monospace;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--muted);
+  border-bottom: 1px solid var(--dim);
+}
+
+.prose .footnote-reference {
+  font-family: "Iosevka", monospace;
+  font-size: 0.7rem;
+}
+
+.prose .footnote-reference a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.prose .footnotes {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+/* Zola pone una flecha unicode para volver; la cambio por un ^. */
+.prose .footnotes li a:last-child {
+  font-size: 0;
+  text-decoration: none;
+}
+
+.prose .footnotes li a:last-child::after {
+  content: "^";
+  font-family: "Iosevka", monospace;
+  font-size: 0.9rem;
+  color: var(--accent);
+}
+
+.prose hr {
+  border: 0;
+  border-top: 1px solid var(--dim);
 }
 
 .prose ul,
@@ -556,8 +661,11 @@ body.supernova::after {
 }
 
 @media (max-width: 640px) {
+  /* El cielo de la fogata se sale de su caja: en celular main ocupa todo el ancho y se recorta ahí.
+     En body no alcanza, el navegador del celular igual ensancha la página. */
   main {
     padding: 1.5rem 1rem;
+    overflow-x: clip;
   }
 
   /* En celular la escena ocupa el ancho: a 12rem el viajero quedaba diminuto. */
@@ -575,7 +683,7 @@ body.supernova::after {
   }
 
   .ind {
-    padding-left: 2ch;
+    padding-left: 1rem;
   }
 
   .files div {
@@ -586,6 +694,28 @@ body.supernova::after {
 
   .man-hd .mid {
     display: none;
+  }
+
+  /* El footer no entra en una línea: cada parte baja entera en vez de cortarse. */
+  .man-ft {
+    flex-wrap: wrap;
+    column-gap: 2ch;
+  }
+
+  /* El código usa todo el ancho de la pantalla; la sangría de .ind le comía columnas. */
+  .prose pre {
+    margin-inline: -2rem -1rem;
+    padding-left: 2rem;
+  }
+
+  /* Los gráficos a 390px no se leen: el zoom los abre a tamaño natural y se recorren con el dedo. */
+  .zoom {
+    overflow: auto;
+  }
+
+  .zoom > img {
+    max-width: none;
+    max-height: none;
   }
 }
 

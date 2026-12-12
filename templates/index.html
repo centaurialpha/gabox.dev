@@ -2,7 +2,8 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#121212" />
     <link rel="icon" href="/favicon.ico" />
     <link rel="preload" href="/iosevka-400.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="{{ get_url(path='style.css', cachebust=true) }}" />
@@ -12,17 +13,17 @@
     <meta property="og:url" content="https://gabox.dev/" />
     <meta property="og:title" content="gabox" />
     <meta property="og:description" content="Gabriel Acosta (gabox), software developer." />
-    <meta property="og:image" content="https://gabox.dev/gabox.webp" />
+    <meta property="og:image" content="https://gabox.dev/gabox.jpg" />
     <meta name="twitter:card" content="summary" />
   </head>
   <body>
     <main class="home">
       <header class="fetch">
         <div class="logo">
+          <canvas class="sky" aria-hidden="true"></canvas>
           <button class="campfire" type="button" aria-label="roast a marshmallow, eat it when golden" title="roast a marshmallow, eat it when golden. try :help">
             <canvas width="128" height="128"></canvas>
           </button>
-          <img class="profile" src="/gabox.webp" alt="photo of gabox" />
         </div>
         <p class="hint" aria-hidden="true">tap the fire</p>
         <div class="info">
@@ -35,7 +36,7 @@
             <div><dt>shell</dt><dd>fish</dd></div>
             <div><dt>editor</dt><dd>nvim</dd></div>
             <div><dt>langs</dt><dd>C, C++, Lua, Python</dd></div>
-            <div><dt>work</dt><dd>invera</dd></div>
+            <div><dt>uptime</dt><dd>since the 2000s</dd></div>
             <div><dt>host</dt><dd>raspberry pi</dd></div>
             <div><dt>dotfiles</dt><dd><a href="https://github.com/centaurialpha/dotfiles" target="_blank">centaurialpha/dotfiles</a></dd></div>
           </dl>
@@ -43,14 +44,15 @@
       </header>
 
       <article class="about">
+        <p class="comment"># life is a 22 minute loop. sit by the fire while it lasts</p>
         <p>hi, my name is Gabriel Acosta (gabox)</p>
-        <p>i am a <span class="hl">software developer</span>, I love creating things ;)</p>
+        <p>i am a <span class="hl">software developer</span>, i love creating things ::)</p>
         <p>i made apps for symbian and java me phones back in the 2000s</p>
         <p>i was a core developer of <a href="https://github.com/ninja-ide/ninja-ide" target="_blank">ninja-ide</a></p>
         <p>i created <a href="https://github.com/centaurialpha/pireal" target="_blank">pireal</a></p>
         <p>i have code orbiting the earth, written at <a href="https://satellogic.com" target="_blank">Satellogic</a></p>
         <p class="comment"># <span class="todo">TODO:</span> next challenge</p>
-        <p class="current"><span class="hl">Back end developer</span> at <a href="https://invera.io" target="_blank">invera</a></p>
+        <p class="current"><span class="hl">backend developer</span> at <a href="https://invera.io" target="_blank">invera</a></p>
         <p class="eob" aria-hidden="true"></p>
       </article>
 
@@ -65,13 +67,8 @@
         <a target="_blank" href="https://github.com/centaurialpha">github</a>
         <a target="_blank" href="https://x.com/_alfacentauri">x/twitter</a>
         <a target="_blank" href="https://www.linkedin.com/in/dgabox/">linkedin</a>
-        <a href="mailto:acostadariogabriel@gmail.com">hire me</a>
-        <a href="/blog/">blog</a>
+        <a href="mailto:acostadariogabriel@gmail.com">contact</a>
       </nav>
-
-      <footer>
-        <p>powered by my homelab</p>
-      </footer>
     </main>
     <script type="module" src="{{ get_url(path='editor.js', cachebust=true) }}"></script>
     <script type="module" src="{{ get_url(path='campfire.js', cachebust=true) }}"></script>

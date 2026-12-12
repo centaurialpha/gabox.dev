@@ -40,7 +40,40 @@ async function renderMath() {
   }
 }
 
-renderDiagrams();
+// Click en una imagen o diagrama: lo abre en grande. Esc o click cierra.
+const zoom = document.createElement("dialog");
+zoom.className = "zoom";
+zoom.addEventListener("click", () => zoom.close());
+document.body.append(zoom);
+
+function openZoom(el) {
+  const copy = el.cloneNode(true);
+  copy.removeAttribute("style");
+  copy.removeAttribute("tabindex");
+  zoom.replaceChildren(copy);
+  zoom.showModal();
+}
+
+function zoomTarget(target) {
+  return target.closest(".prose img, .prose pre.mermaid svg");
+}
+
+document.addEventListener("click", (e) => {
+  const el = zoomTarget(e.target);
+  if (el && !zoom.contains(el)) openZoom(el);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  const el = zoomTarget(e.target);
+  if (el && !zoom.contains(el)) openZoom(el);
+});
+
+document.querySelectorAll(".prose img").forEach((img) => (img.tabIndex = 0));
+
+renderDiagrams().then(() =>
+  document.querySelectorAll(".prose pre.mermaid svg").forEach((svg) => (svg.tabIndex = 0)),
+);
 renderMath();
 
 // Posición en la statusline, como vim: Top, Bot, All o porcentaje.
@@ -57,3 +90,9 @@ function updatePos() {
 addEventListener("scroll", updatePos, { passive: true });
 addEventListener("resize", updatePos);
 updatePos();
+
+// q sale, como en man: va adonde apunta el link de la cmdline.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "q" || e.ctrlKey || e.metaKey || e.altKey || document.querySelector(".zoom[open]")) return;
+  location.href = document.querySelector(".quit").href;
+});

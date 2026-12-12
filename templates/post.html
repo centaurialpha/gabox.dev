@@ -8,13 +8,19 @@
 <meta property="og:title" content="{{ page.title }}" />
 <meta property="og:description" content="{{ page.description | default(value=config.description) }}" />
 {% endblock %}
+{% block image %}
+{% if page.extra.image %}
+<meta property="og:image" content="{{ page.permalink }}{{ page.extra.image }}" />
+<meta name="twitter:card" content="summary_large_image" />
+{% else %}{{ super() }}{% endif %}
+{% endblock %}
 {% block st %}{{ page.slug }}(7){% endblock %}
 
 {% block content %}
-<header class="man-hd"><span class="t">{{ page.slug }}(7)</span><span class="mid">gabox notes</span><span class="t">{{ page.slug }}(7)</span></header>
+<header class="man-hd"><span class="t">{{ page.slug }}(7)</span><span class="mid">gabox notes</span><nav class="up"><a href="/">gabox</a>(1) <a href="/blog/">blog</a>(7)</nav></header>
 
 <h2 class="sh">NAME</h2>
-<div class="ind"><p>{{ page.title }}{% if page.description %} - {{ page.description }}{% endif %}</p></div>
+<div class="ind"><p class="post-title">{{ page.title }}</p>{% if page.description %}<p class="sec">{{ page.description }}</p>{% endif %}<p class="sec">{{ page.date | date(format="%Y-%m-%d") }}{% if page.updated %} (mod {{ page.updated | date(format="%Y-%m-%d") }}){% endif %}, {{ page.reading_time }} min de lectura</p></div>
 
 <h2 class="sh">DESCRIPTION</h2>
 <article class="ind prose">
@@ -27,7 +33,7 @@
 
 <footer class="man-ft">
   <span><a href="/">gabox.dev</a></span>
-  <span class="mid">{{ page.date | date(format="%Y-%m-%d") }}{% if page.updated %} (mod {{ page.updated | date(format="%Y-%m-%d") }}){% endif %} · {{ page.reading_time }} min</span>
+  <span>© {{ page.date | date(format="%Y") }} Gabriel Acosta, <a rel="license" href="https://creativecommons.org/licenses/by-nc/4.0/deed.es">CC BY-NC 4.0</a></span>
   <span class="t">{{ page.slug }}(7)</span>
 </footer>
 {% endblock %}
