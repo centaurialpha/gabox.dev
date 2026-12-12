@@ -10,7 +10,7 @@ tags = ["python", "machine-learning", "hemara"]
 
 > **Disclaimer:** los gráficos usan datos de ejemplo, las capturas son de un entorno de prueba y algunos fragmentos de código están simplificados.
 
-Hace un tiempo que venimos trabajando[^marisel] en [Hemara](https://hemara.ar), un sistema de medicina transfusional pensado para bancos de sangre y servicios de hemoterapia. La idea es saber en todo momento dónde está cada bolsa y qué pasó con ella.
+Hace un tiempo que venimos trabajando[^marisel] en [Hemara](https://hemara.ar), un sistema de medicina transfusional pensado para bancos de sangre y servicios de hemoterapia. La idea es saber en todo momento dónde está cada bolsa y qué pasó, etc etc.
 
 Una de las partes que más disfruté hacer fue la proyección de stock.
 
@@ -26,7 +26,7 @@ La cuenta en sí es simple, día por día:
 stock de mañana = stock de hoy - lo ya reservado - lo que se calcula que va a salir
 ```
 
-La parte difícil es saber cuánto se va a usar cada día. Para eso, el sistema usa la historia de consumo de cada centro. Le digo machine learning en sentido amplio: no hay redes neuronales, son métodos estadísticos clásicos de pronóstico, y el sistema elige solo cuál usar según cómo le fue a cada uno con datos que no vio.
+La parte difícil es saber cuánto se va a usar cada día. Para eso, el sistema usa la historia de consumo de cada centro. Le digo machine learning, pero no hay redes neuronales. Son métodos estadísticos clásicos, y lo que hace el sistema es elegir solo cuál usar según cómo le fue a cada uno con datos que no vio.
 
 ## cómo es el consumo
 
@@ -129,7 +129,7 @@ En este gráfico está lo que pronosticó el modelo cada día con los datos del 
 
 ## la franja
 
-Un pronóstico de un solo número no dice cuánto confiar en él. Por eso le agregué un margen, y para calcularlo aprovecho el mismo examen. En cada punto de partida anoto cuánto se equivocó el modelo en el acumulado a 1 día, a 2 días y así hasta 14. Con los percentiles 10 y 90 de esos errores armo una franja que, en el examen, deja adentro 8 de cada 10 resultados. Eso pasa por cómo está armada; si se cumple en el uso diario lo mide el reporte del final.
+Un pronóstico de un solo número no dice cuánto confiar en él. Por eso le agregué un margen, y para calcularlo aprovecho el mismo examen. En cada punto de partida anoto cuánto se equivocó el modelo en el acumulado a 1 día, a 2 días y así hasta 14. Con los percentiles 10 y 90 de esos errores armo una franja que, en el examen, deja adentro 8 de cada 10 resultados. Eso sale de cómo está armada, y si se cumple en el día a día lo mide el reporte del final.
 
 No asumo que los errores sigan una distribución normal. La franja sale directamente de lo que pasó, y alcanza con `statistics.quantiles` de la stdlib:
 
