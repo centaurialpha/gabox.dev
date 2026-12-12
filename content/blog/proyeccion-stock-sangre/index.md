@@ -10,15 +10,15 @@ tags = ["python", "machine-learning", "hemara"]
 
 > **Disclaimer:** los gráficos usan datos de ejemplo, las capturas son de un entorno de prueba y algunos fragmentos de código están simplificados.
 
-Hace un tiempo que venimos trabajando[^marisel] en [Hemara](https://hemara.ar), un sistema de medicina transfusional pensado para bancos de sangre y servicios de hemoterapia. La idea es saber en todo momento dónde está cada bolsa y qué pasó, etc etc.
+Hace un tiempo que venimos trabajando[^marisel] en [Hemara](https://hemara.ar), un sistema de medicina transfusional pensado para bancos de sangre y servicios de hemoterapia. La idea es saber en todo momento dónde está cada bolsa y qué pasó con ella.
 
 Una de las partes que más disfruté hacer fue la proyección de stock.
 
 ## el problema
 
-Cada centro/institución/servicio define un stock mínimo por grupo sanguíneo. Si `O+` baja de, por ejemplo, 15 bolsas, hay que convocar donantes o pedirle a otro centro, y eso, es tiempo. Si te enterás el jueves de que el viernes no vas a tener `O+`, ya es tarde.
+Cada servicio define un stock mínimo por grupo sanguíneo. Si `O+` baja de, por ejemplo, 15 bolsas, hay que convocar donantes o pedirle a otro centro, y eso lleva tiempo. Si te enterás el jueves de que el viernes no vas a tener `O+`, ya es tarde.
 
-Por eso sirve saber con anticipación si algún grupo va a quedar corto, en por ejemplo, esta semana.
+Por eso sirve saber con anticipación si algún grupo va a quedar corto, por ejemplo, esta semana.
 
 La cuenta en sí es simple, día por día:
 
@@ -26,7 +26,7 @@ La cuenta en sí es simple, día por día:
 stock de mañana = stock de hoy - lo ya reservado - lo que se calcula que va a salir
 ```
 
-La parte difícil es saber cuánto se va a usar cada día. Para eso, el sistema aplica machine learning sobre la historia de consumo de cada centro.
+La parte difícil es saber cuánto se va a usar cada día. Para eso, el sistema usa la historia de consumo de cada centro. Le digo machine learning en sentido amplio: no hay redes neuronales, son métodos estadísticos clásicos de pronóstico, y el sistema elige solo cuál usar según cómo le fue a cada uno con datos que no vio.
 
 ## cómo es el consumo
 
@@ -86,7 +86,7 @@ Tener cinco modelos no sirve de mucho si no sabés cuál usar. Por eso el sistem
 
 Para elegir, les toma un examen con preguntas cuya respuesta ya conoce. En la literatura se lo llama [*rolling-origin backtest*](https://otexts.com/fpp3/tscv.html)[^tashman].
 
-El sistema vuelve cuatro semanas atrás y hace de cuenta que es ese día. Le pide a cada modelo que calcule la semana siguiente con lo que se sabía hasta ahí, mira lo que salió y anota el error. Después avanza un día y repite hasta llegar a hoy. Gana el que menos se equivocó.
+El sistema vuelve cuatro semanas atrás y hace de cuenta que es ese día. Le pide a cada modelo que calcule la semana siguiente con lo que se sabía hasta ahí, mira lo que salió y anota el error. Después avanza un día y repite hasta la última semana que ya se puede comparar. Gana el que menos se equivocó.
 
 En código queda así:
 
@@ -121,7 +121,7 @@ Un error de 0,46 bolsas por día no dice mucho por sí solo. En `O+`, que sale c
 \text{skill} = 1 - \frac{\text{MAE}_{\text{elegido}}}{\text{MAE}_{\text{promedio}}}
 {% </math> %}
 
-Si da 0,53, el modelo se equivocó un 53% menos que el promedio, y eso sí se puede comparar entre grupos o entre centros. Además, el promedio es uno de los cinco que compiten, así que el elegido nunca puede ser peor que él.
+Si da 0,53, el modelo se equivocó un 53% menos que el promedio, y eso sí se puede comparar entre grupos o entre centros. Además, el promedio es uno de los cinco que compiten, así que en el examen el elegido nunca puede salir peor que él. En el uso diario sí puede pasar alguna semana.
 
 En este gráfico está lo que pronosticó el modelo cada día con los datos del día anterior, lo que salió y el pronóstico de los próximos 14 días:
 
@@ -129,7 +129,7 @@ En este gráfico está lo que pronosticó el modelo cada día con los datos del 
 
 ## la franja
 
-Un pronóstico de un solo número no dice cuánto confiar en él. Por eso le agregué un margen, y para calcularlo aprovecho el mismo examen. En cada punto de partida anoto cuánto se equivocó el modelo en el acumulado a 1 día, a 2 días y así hasta 14. Con los percentiles 10 y 90 de esos errores armo una franja, y 8 de cada 10 veces lo que salió cayó adentro.
+Un pronóstico de un solo número no dice cuánto confiar en él. Por eso le agregué un margen, y para calcularlo aprovecho el mismo examen. En cada punto de partida anoto cuánto se equivocó el modelo en el acumulado a 1 día, a 2 días y así hasta 14. Con los percentiles 10 y 90 de esos errores armo una franja que, en el examen, deja adentro 8 de cada 10 resultados. Eso pasa por cómo está armada; si se cumple en el uso diario lo mide el reporte del final.
 
 No asumo que los errores sigan una distribución normal. La franja sale directamente de lo que pasó, y alcanza con `statistics.quantiles` de la stdlib:
 
@@ -165,7 +165,7 @@ El botón con el signo de pregunta muestra qué modelo se eligió y cuánto se e
 
 ## por qué no Prophet ni una red neuronal
 
-[Prophet](https://facebook.github.io/prophet/), [LightGBM](https://lightgbm.readthedocs.io) o una red neuronal necesitan años de datos, y un centro que empieza a usar Hemara tiene semanas o meses. Con tan pocos datos aprenden el ruido y terminan equivocándose más que un promedio. Además suman dependencias pesadas a un sistema que a veces corre en un servidor chico dentro del mismo centro, y es difícil explicarle a quien lo usa de dónde sale cada número.
+[Prophet](https://facebook.github.io/prophet/), [LightGBM](https://lightgbm.readthedocs.io) o una red neuronal funcionan bien cuando hay años de datos, y un centro que empieza a usar Hemara tiene semanas o meses. Con tan pocos datos aprenden el ruido y terminan equivocándose más que un promedio. Además suman dependencias pesadas a un sistema que a veces corre en un servidor chico dentro del mismo centro, y es difícil explicarle a quien lo usa de dónde sale cada número.
 
 Si en algún momento hace falta, agregar otro modelo es simple. Es una función más en el diccionario de métodos, entra al examen y, si se equivoca menos, gana. Si algún día un centro tiene años de historia, se puede sumar uno más grande a competir.
 
@@ -182,10 +182,10 @@ def guardar_pronosticos():
         guardar_pronostico_del_dia.delay(centro.id)
 ```
 
-Los pronósticos guardados no se muestran en la pantalla. Una semana después, cuando ya se sabe qué salió, un reporte los compara con lo que se consumió. Con números de ejemplo, para glóbulos rojos se ve así:
+Los pronósticos guardados no se muestran en la pantalla. Una semana después, cuando ya se sabe qué salió, un reporte los compara con lo que se consumió. Con números de ejemplo, para glóbulos rojos (GRC) se ve así:
 
 ```
-glóbulos rojos: 84 pronósticos con su semana pasada
+GRC: 84 pronósticos con su semana pasada
   Desvío por día: 0.41 (el promedio del último mes, 0.88)
   53% menos que el promedio
   Dentro de la franja: 67 de 84
@@ -195,7 +195,7 @@ glóbulos rojos: 84 pronósticos con su semana pasada
 
 Con eso veo si el error del día a día se parece al del examen, si lo que pasó cae dentro de la franja más o menos 8 de cada 10 veces y, cada vez que un grupo quedó bajo el mínimo, si hubo aviso y con cuántos días de anticipación. Cuando haya varios meses de uso en un centro, la idea es publicar estos números.
 
-La proyección sirve para la logística del stock y no sugiere qué bolsa transfundir a cada paciente. Esa es una decisión clínica, y un software que la toma pasa a ser un producto médico regulado por la [ANMAT](https://www.argentina.gob.ar/anmat). Por eso la pantalla aclara que es una sugerencia logística.
+La proyección sirve para la logística del stock y no sugiere qué bolsa transfundir a cada paciente. Esa es una decisión clínica, y un software que la toma puede considerarse un producto médico y quedar bajo la regulación de la [ANMAT](https://www.argentina.gob.ar/anmat). Por eso la pantalla aclara que es una sugerencia logística.
 
 [^marisel]: Hemara lo hacemos con [Marisel Diaz](https://www.instagram.com/mariseldiaz_04/).
 [^tsb]: Teunter, Syntetos y Babai (2011). *Intermittent demand: Linking forecasting to inventory obsolescence*. European Journal of Operational Research, 214(3).
