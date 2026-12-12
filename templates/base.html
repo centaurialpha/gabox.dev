@@ -9,6 +9,7 @@
     <link rel="preload" href="/atkinson-normal.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="{{ get_url(path='style.css', cachebust=true) }}" />
     <link rel="alternate" type="application/atom+xml" title="{{ config.title }}" href="{{ get_url(path='atom.xml', trailing_slash=false) }}" />
+    {% block canonical %}<link rel="canonical" href="{{ current_url }}" />{% endblock %}
     <title>{% block title %}{{ config.title }} blog{% endblock %}</title>
     <meta name="description" content="{% block description %}{{ config.description }}{% endblock %}" />
     {% block og %}
