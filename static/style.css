@@ -35,10 +35,14 @@
   color-scheme: dark;
   --bg: #121212;
   --surface: #1a1a1a;
-  --fg: #d1d5db;
-  --bright: #e5e7eb;
-  --muted: #6b7280;
-  --dim: #3f3f46;
+  /* Grises cálidos, de la misma familia que la piedra y la ceniza de la fogata. --muted pasa 5:1 sobre
+     el fondo (texto chico legible); --faint es para lo decorativo que igual tiene que verse, como los
+     números de línea o la sugerencia de la cmdline; --dim, para bordes y subrayados. */
+  --fg: #d6d3d1;
+  --bright: #e7e5e4;
+  --muted: #8f8984;
+  --faint: #57534e;
+  --dim: #44403c;
   --accent: #f97316;
   --accent-soft: #fed7aa;
 }
@@ -175,6 +179,7 @@ main.home {
   color: var(--muted);
 }
 
+
 .hl {
   color: var(--accent);
 }
@@ -194,7 +199,7 @@ main.home {
   left: 0;
   width: 2ch;
   text-align: right;
-  color: var(--dim);
+  color: var(--faint);
   user-select: none;
 }
 
@@ -282,7 +287,8 @@ body.supernova::after {
   content: "";
   position: fixed;
   inset: 0;
-  background: radial-gradient(circle at 70% 20%, #fff, #e0f2fe 30%, #7dd3fc);
+  /* campfire.js pone el centro donde está el sol que explota */
+  background: radial-gradient(circle at var(--nova-x, 70%) var(--nova-y, 20%), #fff, #e0f2fe 30%, #7dd3fc);
   animation: supernova 3s ease-in forwards;
 }
 
@@ -352,11 +358,16 @@ body.supernova::after {
   cursor: text;
 }
 
-/* Input oculto donde se escribe el comando; 16px evita el zoom de iOS al enfocarlo. */
+/* Input oculto donde se escribe el comando; 16px evita el zoom de iOS al enfocarlo. Ocupa toda la
+   cmdline y sin borde ni padding: con 1px y border-box le quedaba ancho 0 por dentro, el cursor no
+   avanzaba y en celular "speed" salía "deeps". */
 .cmd-input {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
   opacity: 0;
   font-size: 16px;
   pointer-events: none;
@@ -373,7 +384,7 @@ body.supernova::after {
 }
 
 .cmdline .ghost {
-  color: var(--dim);
+  color: var(--faint);
 }
 
 .statusline.echo + .cmdline .msg {
@@ -569,7 +580,7 @@ body.supernova::after {
 .prose blockquote {
   position: relative;
   padding-left: 2ch;
-  color: #9ca3af;
+  color: #a8a29e;
 }
 
 .prose blockquote::before {
@@ -668,10 +679,12 @@ body.supernova::after {
     overflow-x: clip;
   }
 
-  /* En celular la escena ocupa el ancho: a 12rem el viajero quedaba diminuto. */
+  /* En celular la escena ocupa todo el ancho: a 12rem el viajero quedaba diminuto y a 20rem todavía
+     sobraba pantalla. El cielo de arriba no se recorta: ahí pasan el planeta, el agujero negro y la
+     constelación. */
   .logo {
     height: auto;
-    width: min(100%, 20rem);
+    width: 100%;
   }
 
   /* Sin teclado no hay ":stop": el reproductor va debajo de la fogata en vez de tapar los links.

@@ -66,7 +66,8 @@ const echo = (text) => {
   msg.textContent = text;
   statusline.classList.add("echo");
   clearTimeout(echoTimer);
-  echoTimer = setTimeout(() => statusline.classList.remove("echo"), 2000);
+  // tiempo para leerlo: 3 s como mínimo y más cuanto más largo
+  echoTimer = setTimeout(() => statusline.classList.remove("echo"), Math.max(3000, 1500 + text.length * 60));
 };
 // campfire.js avisa cómo quedó el malvavisco.
 document.addEventListener("echo", (event) => echo(event.detail));
@@ -85,10 +86,24 @@ const commands = {
   },
   "help supernova": () => "every 22 minutes it all starts over. :supernova if you can't wait",
   // No figura en :help; aparece con Tab después de "help ".
-  "help loop": () => "22 minutes: a fire, the stars, then it ends. you wake up knowing a bit more",
+  "help loop": () => "22 minutes: a fire, the stars, then it ends. you wake up knowing a bit more. :speed to hurry it",
   supernova: () => {
     document.dispatchEvent(new Event("supernova"));
     return "";
+  },
+  speed: () => "try :speed 10, :speed 60 or :speed 1",
+  // Apura el loop sin tocar el resto de la escena. Tab después de "speed " muestra las opciones.
+  "speed 1": () => {
+    document.dispatchEvent(new CustomEvent("speed", { detail: 1 }));
+    return "loop at normal speed";
+  },
+  "speed 10": () => {
+    document.dispatchEvent(new CustomEvent("speed", { detail: 10 }));
+    return "loop at 10x";
+  },
+  "speed 60": () => {
+    document.dispatchEvent(new CustomEvent("speed", { detail: 60 }));
+    return "loop at 60x";
   },
   q: () => "E37: No write since last change (add ! to override)",
 };
@@ -98,6 +113,10 @@ let typed = "";
 let tabIndex = -1;
 
 const matches = () => (typed ? Object.keys(commands).filter((name) => name.startsWith(typed)) : []);
+// En pantallas táctiles no hay Tab ni ":" a mano: con la cmdline vacía se sugiere "help", y tocar la
+// sugerencia la acepta.
+const touch = matchMedia("(hover: none)").matches;
+const suggestion = () => (tabIndex !== -1 ? undefined : (matches()[0] ?? (touch && cmd === "" ? "help" : undefined)));
 
 // Se escribe en un input oculto: así hay teclado en celular y qutebrowser/Vimium pasan a modo
 // inserción en vez de comerse las teclas. Lo que se ve es msg, dibujado por renderCmd.
@@ -107,6 +126,9 @@ input.className = "cmd-input";
 input.autocomplete = "off";
 input.autocapitalize = "off";
 input.spellcheck = false;
+// iOS corrige y Android sugiere palabras aunque spellcheck esté apagado; "go" pone ese botón en el teclado.
+input.setAttribute("autocorrect", "off");
+input.enterKeyHint = "go";
 input.setAttribute("aria-label", "command");
 cmdline.append(input);
 
@@ -119,8 +141,7 @@ function renderCmd() {
   mode.textContent = cmd === null ? "NOR" : "CMD";
   if (cmd === null) return;
   window.CSS.highlights?.delete("cursor");
-  const [first] = tabIndex === -1 ? matches() : [];
-  const rest = first?.slice(cmd.length) ?? "";
+  const rest = suggestion()?.slice(cmd.length) ?? "";
   const cursor = document.createElement("span");
   cursor.className = "cmd-cursor";
   cursor.textContent = rest[0] ?? " ";
@@ -165,7 +186,8 @@ input.addEventListener("keydown", (e) => {
   const found = matches();
   if (e.key === "Enter") {
     e.preventDefault();
-    const name = cmd.trim();
+    // el teclado del celular puede poner mayúscula inicial o un espacio al final
+    const name = cmd.trim().toLowerCase();
     closeCmd();
     const run = commands[name];
     // Un comando que devuelve "" no pisa lo que haya mostrado otro script (ej. :supernova).
@@ -186,13 +208,29 @@ input.addEventListener("keydown", (e) => {
   }
 });
 
+// No se reescribe input.value acá: en Android el teclado está componiendo la palabra y pisarle el valor
+// le rompe la composición, y lo escrito sale duplicado o cualquier cosa.
 input.addEventListener("input", () => {
-  typed = input.value;
+  typed = cmd = input.value;
   tabIndex = -1;
-  setCmd(input.value);
+  renderCmd();
 });
 
 input.addEventListener("blur", () => cmd !== null && closeCmd());
+
+// Tocar la sugerencia la acepta. Va en touchstart con preventDefault: si no, el toque le saca el foco
+// al input y la cmdline se cierra antes del click.
+msg.addEventListener(
+  "touchstart",
+  (e) => {
+    const next = cmd === null ? undefined : suggestion();
+    if (!next) return;
+    e.preventDefault();
+    typed = next;
+    setCmd(next);
+  },
+  { passive: false },
+);
 
 if (!("highlights" in CSS)) {
   // Sin Highlight API: cursor fijo en su posición inicial.
