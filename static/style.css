@@ -164,6 +164,7 @@ main.home {
 
 .info .title {
   color: var(--accent);
+  font: inherit;
 }
 
 .info .rule {
@@ -179,13 +180,22 @@ main.home {
   color: var(--muted);
 }
 
-
-.hl {
-  color: var(--accent);
-}
-
 .about {
   margin-top: 2.5rem;
+}
+
+@media (min-width: 42rem) and (max-height: 51rem) {
+  main.home {
+    padding-block: 0.5rem;
+  }
+
+  .about {
+    margin-top: 1rem;
+  }
+
+  .home .links {
+    margin-top: 0.5rem;
+  }
 }
 
 .about p {
@@ -218,10 +228,6 @@ main.home {
 .about .eob::before {
   content: "~";
   text-align: left;
-}
-
-.todo {
-  color: var(--accent);
 }
 
 .cursor {
@@ -377,9 +383,14 @@ body.supernova::after {
   color: var(--muted);
 }
 
+.cmd-hint {
+  margin-left: 2ch;
+  color: var(--muted);
+}
+
 /* editor.js muestra mensajes en la cmdline, como :echo. */
 .cmdline .msg,
-.statusline.echo + .cmdline a {
+.statusline.echo + .cmdline :is(a, .cmd-hint) {
   display: none;
 }
 
