@@ -166,9 +166,12 @@ def plot_series(s: Series) -> None:
     save(fig, "serie.png")
 
 
-def plot_exam(fc: ModuleType, groups: dict[str, Series]) -> dict[str, dict[str, float]]:
+def plot_exam(
+    fc: ModuleType, groups: dict[str, Series]
+) -> dict[str, tuple[str, float | None, dict[str, float]]]:
     """
-    Error de cada método en el examen, un panel por grupo, con el ganador resaltado.
+    Error de cada método en el examen, un panel por grupo, con el elegido resaltado.
+    Devuelve por grupo el método elegido, su skill y los errores.
     """
     short = [
         "promedio mes",
@@ -185,7 +188,7 @@ def plot_exam(fc: ModuleType, groups: dict[str, Series]) -> dict[str, dict[str, 
             s.days,
             [(TODAY + timedelta(days=i)).weekday() for i in range(AHEAD)],
         )
-        results[name] = result.scores
+        results[name] = (result.method, result.skill, result.scores)
         keys = list(fc.METHODS)
         errors = [result.scores[k] for k in keys]
         bars = ax.bar(
@@ -205,7 +208,7 @@ def plot_exam(fc: ModuleType, groups: dict[str, Series]) -> dict[str, dict[str, 
     axes[0].set_ylabel("error medio (bolsas por día)")
     fig.legend(
         handles=[
-            Patch(color=GREEN, label="elegido (menor error)"),
+            Patch(color=GREEN, label="elegido"),
             Patch(color=GRAY, label="resto"),
         ],
         loc="upper left",
@@ -270,15 +273,16 @@ def plot_stock(fc: ModuleType, s: Series) -> int | None:
             out.append(stock)
         return out
 
+    # Sin pedidos ni reservas: demand solo acumula lo previsto y cada borde.
+    no_orders = [0.0] * AHEAD
     expected, low, high = (
-        project(result.daily),
-        project(result.high),
-        project(result.low),
+        project(fc.demand(result.daily, no_orders, {}, {}, edge))
+        for edge in (None, result.high, result.low)
     )
     x = range(AHEAD + 1)
     fig, ax = plt.subplots(figsize=(7.5, 3.6))
     ax.fill_between(
-        x, low, high, color=BLUE, alpha=0.18, lw=0, label="franja (8 de cada 10 veces)"
+        x, low, high, color=BLUE, alpha=0.18, lw=0, label="franja (80% nominal)"
     )
     ax.plot(x, expected, color=BLUE, lw=2.2, label="stock proyectado")
     ax.axhline(MINIMUM, color=RED, lw=1.5, ls=":", label="mínimo del centro")
@@ -320,11 +324,10 @@ def main() -> None:
 
     last_month = positive.consumption[-30:]
     print(f"O+ promedio del último mes: {sum(last_month) / len(last_month):.2f}")
-    for name, s in scores.items():
-        best = min(s, key=lambda k: s[k])
-        skill = 1 - s[best] / s[fc.BASELINE]
+    for name, (method, skill, s) in scores.items():
         print(
-            f"{name}: gana {best} ({s[best]:.2f}), promedio {s[fc.BASELINE]:.2f}, skill {skill:.2f}"
+            f"{name}: elegido {method} ({s.get(method, float('nan')):.2f}), "
+            f"promedio {s[fc.BASELINE]:.2f}, skill {skill and round(skill, 2)}"
         )
     print(f"cruza el mínimo en {crossing} días")
 
