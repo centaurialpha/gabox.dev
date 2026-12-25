@@ -1,4 +1,11 @@
-const rows = [...document.querySelectorAll(".about p:not(.eob)")];
+// Textos en los dos idiomas; el <head> de la home ya eligió cuál.
+const tr = (en, es) => (document.documentElement.lang === "es" ? es : en);
+// Las paradas van en el HTML de abajo hacia arriba; el buffer se numera como se ve, de arriba hacia abajo.
+const climb = document.querySelector(".climb");
+const stops = [...climb.querySelectorAll(".stop")].reverse();
+const spoken = (el) => !el.lang || el.lang === document.documentElement.lang;
+const linesOf = () => stops.flatMap((stop) => [...stop.querySelectorAll(".line")].filter(spoken));
+let rows = linesOf();
 const pos = document.querySelector(".pos");
 const statusline = document.querySelector(".statusline");
 const msg = document.querySelector(".msg");
@@ -16,7 +23,8 @@ const moves = {
   h: () => (want = Math.max(col - 1, 0)),
   l: () => (want = Math.min(col + 1, len() - 1)),
   j: () => (row = Math.min(row + 1, rows.length - 1)),
-  k: () => (row = Math.max(row - 1, 0)),
+  // Más arriba de la primera línea solo queda el agujero negro.
+  k: () => (row ? (row -= 1) : document.dispatchEvent(new Event("fall"))),
   0: () => (want = 0),
   $: () => (want = Infinity),
   G: () => (row = rows.length - 1),
@@ -72,39 +80,70 @@ const echo = (text) => {
 // campfire.js avisa cómo quedó el malvavisco.
 document.addEventListener("echo", (event) => echo(event.detail));
 
+// Etiquetas para lectores de pantalla: el inglés está en aria-label y el español en data-es-label.
+const labels = [...document.querySelectorAll("[data-es-label]")].map((el) => [el, el.ariaLabel, el.dataset.esLabel]);
+const label = () => labels.forEach(([el, en, es]) => (el.ariaLabel = tr(en, es)));
+label();
+
+// Cambia el idioma y lo recuerda. campfire.js y activity.js escuchan "lang".
+function speak(lang) {
+  document.documentElement.lang = lang;
+  try {
+    localStorage.setItem("lang", lang);
+  } catch {
+    // sin almacenamiento dura hasta cerrar la pestaña
+  }
+  label();
+  // cada línea tiene su par en el otro idioma: el cursor queda en la misma
+  rows = linesOf();
+  want = Math.min(want, len() - 1);
+  col = want;
+  renderLines();
+  document.dispatchEvent(new Event("lang"));
+  return tr("english it is", "listo, en español");
+}
+document.querySelector(".lang").addEventListener("click", () => echo(speak(tr("es", "en"))));
+
+function hurry(speed) {
+  document.dispatchEvent(new CustomEvent("speed", { detail: speed }));
+  return tr(`loop at ${speed}x`, `loop a ${speed}x`);
+}
+
 // Cmdline mínima.
 const commands = {
-  help: () => "try :play or :help supernova",
-  // campfire.js abre el reproductor de Spotify.
+  help: () => tr("k climbs, j goes down, G is home. try :play or :help supernova", "k sube, j baja, G vuelve al fuego. probá :play o :help supernova"),
+  // player.js maneja la música; sin pista el botón está deshabilitado.
   play: () => {
     document.dispatchEvent(new Event("music"));
-    return '"timber-hearth" :stop to close';
+    return document.querySelector(".player button").disabled ? tr("no tape yet", "sin casete") : tr(":stop to stop", ":stop para frenar");
   },
   stop: () => {
-    document.querySelector(".player")?.remove();
+    document.dispatchEvent(new Event("music-stop"));
     return "";
   },
-  "help supernova": () => "every 22 minutes it all starts over. :supernova if you can't wait",
-  // No figura en :help; aparece con Tab después de "help ".
-  "help loop": () => "22 minutes: a fire, the stars, then it ends. you wake up knowing a bit more. :speed to hurry it",
+  // Tampoco figuran en :help: lo que no entró en el recorrido. Aparecen con Tab después de "help ".
+  "help edis": () => tr("a C IDE i wrote with Qt. there was also MPStress, a music player", "un IDE para C que hice con Qt. también hubo un reproductor, MPStress"),
+  "help pycon": () => tr("i gave a talk, El Tour de PyQt. we built a web browser live", "di una charla, El Tour de PyQt. armamos un navegador web en vivo"),
+  "help patches": () => tr("ÑuSat 6, 9-18, 19-22, 23-27 and 28-31. per aspera ad astra", "ÑuSat 6, 9-18, 19-22, 23-27 y 28-31. per aspera ad astra"),
+  "help rice": () => tr("arch, qtile & dwm, st, nvim. my dwm and st are on github", "arch, qtile y dwm, st, nvim. mi dwm y mi st están en github"),
+  "help supernova": () =>
+    tr("every 22 minutes it all starts over. :supernova if you can't wait", "cada 22 minutos todo vuelve a empezar. :supernova si no podés esperar"),
+  "help loop": () =>
+    tr(
+      "22 minutes: a fire, the stars, then it ends. you wake up knowing a bit more. :speed to hurry it",
+      "22 minutos: un fuego, las estrellas y se termina. despertás sabiendo un poco más. :speed para apurarlo",
+    ),
+  "lang en": () => speak("en"),
+  "lang es": () => speak("es"),
   supernova: () => {
     document.dispatchEvent(new Event("supernova"));
     return "";
   },
-  speed: () => "try :speed 10, :speed 60 or :speed 1",
+  speed: () => tr("try :speed 10, :speed 60 or :speed 1", "probá :speed 10, :speed 60 o :speed 1"),
   // Apura el loop sin tocar el resto de la escena. Tab después de "speed " muestra las opciones.
-  "speed 1": () => {
-    document.dispatchEvent(new CustomEvent("speed", { detail: 1 }));
-    return "loop at normal speed";
-  },
-  "speed 10": () => {
-    document.dispatchEvent(new CustomEvent("speed", { detail: 10 }));
-    return "loop at 10x";
-  },
-  "speed 60": () => {
-    document.dispatchEvent(new CustomEvent("speed", { detail: 60 }));
-    return "loop at 60x";
-  },
+  "speed 1": () => hurry(1),
+  "speed 10": () => hurry(10),
+  "speed 60": () => hurry(60),
   q: () => "E37: No write since last change (add ! to override)",
 };
 let cmd = null;
@@ -260,13 +299,8 @@ if (!("highlights" in CSS)) {
 
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    // Como kickstart.nvim: las flechas no mueven, piden usar hjkl.
-    if (e.key in arrows) {
-      e.preventDefault();
-      echo(`Use ${arrows[e.key]} to move!!`);
-      return;
-    }
-    const key = e.key;
+    // Las flechas mueven igual, pero como kickstart.nvim piden usar hjkl.
+    const key = arrows[e.key] ?? e.key;
     const gg = key === "g" && lastKey === "g";
     lastKey = gg ? "" : key;
     const move = gg ? () => (row = 0) : moves[key];
@@ -275,11 +309,108 @@ if (!("highlights" in CSS)) {
     move();
     statusline.classList.remove("echo");
     render();
+    reveal();
+    if (e.key in arrows) echo(`Use ${key} to move!!`);
   });
 
-  document.querySelector(".about").addEventListener("click", (e) => {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reveal = () => rows[row].closest(".stop").scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+  const visit = (stop) => {
+    row = rows.findIndex((r) => r.closest(".stop") === stop);
+    render();
+    reveal();
+  };
+  // Lo mismo que tocar k desde el fuego: sube a la primera parada.
+  const lookUp = () => visit(stops.at(-2));
+  for (const el of document.querySelectorAll('a[href="#orbit"], .pass')) {
+    el.addEventListener("click", (e) => {
+      e.preventDefault();
+      // si llega al buffer, el cursor vuelve a la línea del link
+      e.stopPropagation();
+      visit(document.querySelector("#orbit"));
+    });
+  }
+  document.querySelector(".act.up").addEventListener("click", lookUp);
+
+  // Como en vim, el cursor nunca queda fuera de pantalla: al terminar el scroll pasa a la parada que se ve.
+  const nearestStop = () => {
+    const middle = climb.clientHeight / 2;
+    const distance = (stop) => {
+      const { top, bottom } = stop.getBoundingClientRect();
+      return Math.abs((top + bottom) / 2 - middle);
+    };
+    return stops.reduce((a, b) => (distance(b) < distance(a) ? b : a));
+  };
+  const settle = () => {
+    const nearest = nearestStop();
+    if (rows[row].closest(".stop") === nearest) return;
+    row = rows.findIndex((r) => r.closest(".stop") === nearest);
+    render();
+  };
+  // Con un timer y no con "scrollend", que falta en varios Safari.
+  let settling;
+  climb.addEventListener(
+    "scroll",
+    () => {
+      clearTimeout(settling);
+      settling = setTimeout(settle, 150);
+    },
+    { passive: true },
+  );
+  document.addEventListener("lang", render);
+
+  // Acá la página empieza abajo de todo: a quien baja por costumbre se le muestra, una vez, para dónde es.
+  let warned = false;
+  const wrongWay = () => {
+    if (warned) return;
+    warned = true;
+    echo(tr("nothing down there but roots. look up", "ahí abajo solo hay raíces. mirá para arriba"));
+    lookUp();
+  };
+  let below = 0;
+  climb.addEventListener(
+    "wheel",
+    (e) => {
+      if (e.deltaY <= 0 || climb.scrollTop < -1) return;
+      below += e.deltaY;
+      if (below >= 200) wrongWay();
+    },
+    { passive: true },
+  );
+
+  // Con el dedo, un gesto es una parada. scroll-snap no alcanza: si el gesto es corto vuelve a la misma.
+  if (matchMedia("(hover: none)").matches) {
+    climb.classList.add("paged");
+    let drag = null;
+    climb.addEventListener("pointerdown", (e) => {
+      if (e.isPrimary && e.pointerType === "touch") drag = { y: e.clientY, top: climb.scrollTop, from: stops.indexOf(nearestStop()), moved: false };
+    });
+    climb.addEventListener("pointermove", (e) => {
+      if (!drag || !e.isPrimary) return;
+      const dy = e.clientY - drag.y;
+      drag.moved ||= Math.abs(dy) > 8;
+      if (drag.moved) climb.scrollTop = drag.top - dy;
+    });
+    const release = (e) => {
+      if (!drag || !e.isPrimary) return;
+      const { y, from, moved } = drag;
+      drag = null;
+      if (!moved) return;
+      const dy = e.type === "pointercancel" ? 0 : e.clientY - y;
+      // el dedo hacia abajo trae lo de arriba
+      const next = Math.abs(dy) < 40 ? from : from - Math.sign(dy);
+      if (next < 0) document.dispatchEvent(new Event("fall"));
+      else if (next === stops.length) wrongWay();
+      else if (next === from) reveal();
+      else visit(stops[next]);
+    };
+    climb.addEventListener("pointerup", release);
+    climb.addEventListener("pointercancel", release);
+  }
+
+  climb.addEventListener("click", (e) => {
     const [node, offset] = caretAt(e.clientX, e.clientY) ?? [];
-    const target = rows.findIndex((r) => r.contains(node));
+    const target = node ? rows.findIndex((r) => r.contains(node)) : -1;
     if (target === -1 || node.nodeType !== Node.TEXT_NODE) return;
     const nodes = textNodes(rows[target]);
     const before = nodes.slice(0, nodes.indexOf(node)).reduce((sum, n) => sum + n.length, 0);
@@ -293,8 +424,10 @@ if (!("highlights" in CSS)) {
   document.addEventListener("loop", () => {
     ({ row, want } = start);
     render();
-    echo("the loop starts again ::)");
+    echo(tr("the loop starts again ::)", "el loop empieza de nuevo ::)"));
   });
 
   render();
+  // Con el foco en la página, espacio y AvPág también scrollean.
+  climb.focus({ preventScroll: true });
 }

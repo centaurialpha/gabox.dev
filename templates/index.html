@@ -7,6 +7,7 @@
     <link rel="icon" href="/favicon.ico" />
     <link rel="preload" href="/iosevka-400.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="{{ get_url(path='style.css', cachebust=true) }}" />
+    <link rel="stylesheet" href="{{ get_url(path='home.css', cachebust=true) }}" />
     <link rel="canonical" href="https://gabox.dev/" />
     <title>Gabriel Acosta (gabox)</title>
     <meta name="description" content="Gabriel Acosta (gabox), software developer." />
@@ -16,60 +17,143 @@
     <meta property="og:description" content="Gabriel Acosta (gabox), software developer." />
     <meta property="og:image" content="https://gabox.dev/gabox.jpg" />
     <meta name="twitter:card" content="summary" />
+    <script>
+      // Antes de pintar: lo que eligió quien visita o, si no eligió, el primer idioma del sistema.
+      try {
+        document.documentElement.lang = localStorage.getItem("lang") ?? (navigator.language.startsWith("es") ? "es" : "en");
+      } catch {
+        // sin almacenamiento queda en inglés
+      }
+    </script>
   </head>
-  <body>
-    <main class="home">
-      <header class="fetch">
-        <div class="logo">
-          <canvas class="sky" aria-hidden="true"></canvas>
-          <button class="campfire" type="button" aria-label="roast a marshmallow, eat it when golden" title="roast a marshmallow, eat it when golden. try :help">
-            <canvas width="128" height="128"></canvas>
-          </button>
+  <body class="home">
+    <canvas class="world" aria-hidden="true"></canvas>
+
+    <nav class="links" aria-label="Blog, social profiles and contact" data-es-label="Blog, redes y contacto">
+      <a href="/blog/">blog</a>
+      <a target="_blank" href="https://github.com/centaurialpha">github</a>
+      <a target="_blank" href="https://x.com/_alfacentauri">x<span class="wide">/twitter</span></a>
+      <a target="_blank" href="https://www.linkedin.com/in/dgabox/">linkedin</a>
+      <a href="mailto:acostadariogabriel@gmail.com"><span lang="en">contact</span><span lang="es">contacto</span></a>
+      <button class="lang" type="button"><span lang="en">español</span><span lang="es">english</span></button>
+    </nav>
+
+    {# La página se sube: el fuego va primero en el HTML y home.css apila las paradas de abajo hacia arriba.
+       campfire.js dibuja cada cosa donde cae su .view. #}
+    <main class="climb" tabindex="0" aria-label="Gabriel Acosta, from the campfire up" data-es-label="Gabriel Acosta, de la fogata para arriba">
+      <section class="stop" data-name="campfire" data-es="fogata" data-meters="2">
+        <div class="text">
+          <h1 class="line current">Gabriel Acosta</h1>
+          <p class="line" lang="en">i write software. some of it is <a href="#orbit">orbiting the Earth</a> right now</p>
+          <p class="line" lang="es">escribo software. una parte está <a href="#orbit">orbitando la Tierra</a> ahora mismo</p>
+          <p class="line" lang="en">C, C++, Lua and Python, mostly on Arch Linux</p>
+          <p class="line" lang="es">C, C++, Lua y Python, casi siempre en Arch Linux</p>
+          <p class="line comment" lang="en"># life is a 22 minute loop. sit by the fire while it lasts</p>
+          <p class="line comment" lang="es"># la vida es un loop de 22 minutos. quedate junto al fuego mientras dure</p>
+          <button class="act up" type="button"><kbd>k</kbd> <span lang="en">look up</span><span lang="es">mirá para arriba</span></button>
         </div>
-        <p class="hint" aria-hidden="true">tap the fire</p>
-        <div class="info">
-          <h1 class="title">gabox@arch</h1>
-          <p class="rule" aria-hidden="true">---------------</p>
-          <dl>
-            <div><dt>name</dt><dd>Gabriel Acosta</dd></div>
-            <div><dt>role</dt><dd>sw eng</dd></div>
-            <div><dt>os</dt><dd>Arch Linux</dd></div>
-            <div><dt>wm</dt><dd>qtile &amp; <a href="https://github.com/centaurialpha/dwm" target="_blank">dwm</a></dd></div>
-            <div><dt>terminal</dt><dd><a href="https://github.com/centaurialpha/st" target="_blank">st</a></dd></div>
-            <div><dt>editor</dt><dd>nvim</dd></div>
-            <div><dt>langs</dt><dd>C, C++, Lua, Python</dd></div>
-            <div><dt>uptime</dt><dd>since the 2000s</dd></div>
-            <div><dt>phase</dt><dd class="phase">dawn</dd></div>
-          </dl>
+        <div class="view">
+          <button class="campfire" type="button" aria-label="roast a marshmallow, eat it when golden" data-es-label="tostar un malvavisco y comerlo dorado"></button>
+          {# Lo mismo que el link de arriba, para quien vea pasar el satélite: por eso queda fuera del teclado. #}
+          <button class="pass" type="button" tabindex="-1" aria-hidden="true"></button>
         </div>
-      </header>
+      </section>
 
-      <article class="about" aria-label="Work">
-        <p class="comment"># life is a 22 minute loop. sit by the fire while it lasts</p>
-        <p>i started making apps for Symbian and Java ME in the 2000s</p>
-        <p>i was a core developer of <a href="https://github.com/ninja-ide/ninja-ide" target="_blank">ninja-ide</a>, a Python IDE</p>
-        <p>i created <a href="https://github.com/centaurialpha/pireal" target="_blank">pireal</a>, a relational algebra interpreter</p>
-        <p>i wrote Python software for satellites at <a href="https://satellogic.com" target="_blank">Satellogic</a></p>
-        <p>i currently work as a backend developer at <a href="https://invera.io" target="_blank">Invera</a></p>
-        <p class="comment current"># some of my code is still orbiting the Earth ::)</p>
-        <p class="eob" aria-hidden="true"></p>
-      </article>
+      <section class="stop" data-name="sony ericsson" data-es="sony ericsson" data-meters="60">
+        <div class="text">
+          <p class="line" lang="en">i started out on Debian 3, modding Sony Ericssons</p>
+          <p class="line" lang="es">arranqué con Debian 3 y haciendo mods para Sony Ericsson</p>
+          <p class="line" lang="en">then came things for Symbian and Siemens</p>
+          <p class="line" lang="es">después vinieron cosas para Symbian y Siemens</p>
+        </div>
+        <div class="view"></div>
+      </section>
 
-      <div class="statusline" aria-hidden="true">
-        <span class="mode">NOR</span>
-        <span>gabox.py</span>
-        <span>main <span class="pos">All</span></span>
-      </div>
-      <p class="cmdline"><a href="/blog/">:Man blog</a><span class="cmd-hint">try :help</span><span class="msg"></span></p>
+      <section class="stop" data-name="clouds" data-es="nubes" data-meters="9000">
+        <div class="text">
+          <p class="line" lang="en">i experimented a lot with Qt, in Python and C++</p>
+          <p class="line" lang="es">experimenté mucho con Qt, en Python y C++</p>
+          <p class="line" lang="en">i was a core developer of <a href="https://github.com/ninja-ide/ninja-ide" target="_blank">ninja-ide</a></p>
+          <p class="line" lang="es">fui core developer de <a href="https://github.com/ninja-ide/ninja-ide" target="_blank">ninja-ide</a></p>
+        </div>
+        <div class="view"></div>
+      </section>
 
-      <nav class="links" aria-label="Social profiles and contact">
-        <a target="_blank" href="https://github.com/centaurialpha">github</a>
-        <a target="_blank" href="https://x.com/_alfacentauri">x/twitter</a>
-        <a target="_blank" href="https://www.linkedin.com/in/dgabox/">linkedin</a>
-        <a href="mailto:acostadariogabriel@gmail.com">contact</a>
-      </nav>
+      <section class="stop" data-name="clear sky" data-es="cielo despejado" data-meters="40000">
+        <div class="text">
+          <p class="line" lang="en">in 2015 i made Pireal. <a href="https://pireal.gabox.dev/" target="_blank">here is the story</a></p>
+          <p class="line" lang="es">en 2015 hice Pireal. <a href="https://pireal.gabox.dev/" target="_blank">acá está la historia</a></p>
+        </div>
+        <div class="view"></div>
+      </section>
+
+      <section class="stop" id="orbit" data-name="orbit" data-es="órbita" data-meters="500000">
+        <div class="text">
+          <p class="line" lang="en">i wrote software for satellites at <a href="https://satellogic.com" target="_blank">Satellogic</a></p>
+          <p class="line" lang="es">escribí software para satélites en <a href="https://satellogic.com" target="_blank">Satellogic</a></p>
+          <div class="patches" role="img" aria-label="Mission patches: ÑuSat 6, 9-18, 19-22, 23-27 and 28-31" data-es-label="Parches de misiones: ÑuSat 6, 9-18, 19-22, 23-27 y 28-31"></div>
+        </div>
+        <div class="view"></div>
+      </section>
+
+      <section class="stop" data-name="circuit planet" data-es="plaqueta" data-meters="6e10">
+        <div class="text">
+          <p class="line" lang="en">curiosity won't let me sleep</p>
+          <p class="line" lang="es">la curiosidad no me deja dormir tranquilo</p>
+          <p class="line" lang="en">compilers, embedded systems, black holes, theoretical physics</p>
+          <p class="line" lang="es">compiladores, embebidos, agujeros negros, física teórica</p>
+        </div>
+        <div class="view"></div>
+      </section>
+
+      <section class="stop" data-name="the sun" data-es="el sol" data-meters="1.5e11">
+        <div class="text">
+          <p class="line" lang="en">these days i'm a backend developer at <a href="https://invera.io" target="_blank">Invera</a></p>
+          <p class="line" lang="es">actualmente soy backend developer en <a href="https://invera.io" target="_blank">Invera</a></p>
+        </div>
+        <div class="view"></div>
+      </section>
+
+      <section class="stop" data-name="black hole" data-es="agujero negro" data-meters="2.5e20">
+        <div class="text">
+          <p class="line" lang="en">every way out ends by the fire</p>
+          <p class="line" lang="es">todos los caminos terminan junto al fuego</p>
+          <button class="act fall" type="button"><kbd>k</kbd> <span lang="en">fall in</span><span lang="es">caer</span></button>
+        </div>
+        <div class="view"></div>
+      </section>
     </main>
+
+    <footer class="bar">
+      <div class="statusline">
+        <span class="mode" aria-hidden="true">NOR</span>
+        <span class="place">campfire</span>
+        <span class="altitude">2 m</span>
+        {# Contribuciones por día, "fecha:cantidad". Se leen en cada build; sin red, activity.js saca la fila. #}
+        {% set calendar = load_data(url="https://github.com/users/centaurialpha/contributions", format="plain", headers=["accept=text/html"], required=false) %}
+        <span class="activity" data-days="
+          {%- if calendar %}{% for cell in calendar | split(pat='data-date="') -%}
+            {%- set parts = cell | split(pat=" contribution") -%}
+            {%- if parts | length > 1 %}{{ cell[:10] }}:{{ parts[0] | split(pat=">") | last }} {% endif -%}
+          {%- endfor %}{% endif -%}
+        "><a href="https://github.com/centaurialpha" target="_blank"><canvas aria-hidden="true"></canvas><span></span></a></span>
+        <span class="phase">dawn</span>
+        <span class="countdown">T-22:00</span>
+        <span class="pos" aria-hidden="true">All</span>
+      </div>
+      <p class="cmdline"><span class="cmd-hint"><span lang="en">try :help</span><span lang="es">probá :help</span></span><span class="msg" role="status"></span></p>
+      <aside class="player" aria-label="Music player" data-es-label="Reproductor de música">
+        <button type="button" aria-label="play" disabled></button>
+        <div class="wave">
+          <canvas aria-hidden="true"></canvas>
+          <input type="range" min="0" max="0" step="1" value="0" aria-label="seek" data-es-label="posición" disabled />
+        </div>
+        <p><span class="track"><span lang="en">no tape yet</span><span lang="es">sin casete</span></span><span class="clock">-:--</span></p>
+      </aside>
+    </footer>
     <script type="module" src="{{ get_url(path='editor.js', cachebust=true) }}"></script>
     <script type="module" src="{{ get_url(path='campfire.js', cachebust=true) }}"></script>
+    <script type="module" src="{{ get_url(path='player.js', cachebust=true) }}"></script>
+    <script type="module" src="{{ get_url(path='activity.js', cachebust=true) }}"></script>
   </body>
 </html>

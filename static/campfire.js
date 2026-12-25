@@ -1,196 +1,84 @@
-// Fogata pixel art, logo del fetch. El malvavisco se tuesta solo; hay que comerlo dorado.
+// El mundo de la home: una sola columna que sube del fuego al agujero negro. El canvas queda fijo y
+// dibuja la parte que se ve; cada cosa va donde cae la .view de su parada en el HTML.
+const tr = (en, es) => (document.documentElement.lang === "es" ? es : en);
+const climbBox = document.querySelector(".climb");
 const button = document.querySelector(".campfire");
-const logo = button.parentElement;
-const canvas = button.querySelector("canvas");
+const canvas = document.querySelector(".world");
 const ctx = canvas.getContext("2d");
-// Todo se dibuja a la misma resolución: mezclar pixels de 2x2 y de 1x1 se ve como dos dibujos pegados.
-const W = canvas.width;
-// La escena mide 56px de alto; si el canvas es más alto, lo que sobra es cielo.
-const SKY = canvas.height - 56;
-const GROUND = 52;
+const stops = [...climbBox.querySelectorAll(".stop")];
+const passButton = document.querySelector(".pass");
+const patchBox = document.querySelector(".patches");
+// Lugar de cada parada, en el orden del HTML.
+const [FIRE, PHONES, SKIES, TREE, ORBIT, BOARD, SUN, HOLE] = stops.keys();
+
 // Cada 22 minutos el sol explota y todo vuelve a empezar.
 const LOOP_MS = 22 * 60 * 1000;
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const rand = (n) => Math.floor(Math.random() * n);
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+// Número entre 0 y 1 que depende solo de n: sirve para repartir cosas que no cambian en cada cuadro.
+const hash = (n) => {
+  const v = Math.sin(n * 12.9898) * 43758.5453;
+  return v - Math.floor(v);
+};
+// Matriz de Bayer 4x4: mezcla dos colores con un tramado, como en los juegos de 16 bits.
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+const bayer = (x, y) => BAYER[(y & 3) * 4 + (x & 3)];
+
+// La misma condición que home.css: texto arriba y dibujo abajo.
+const narrow = matchMedia("(max-width: 760px), (max-aspect-ratio: 1/1)");
+
+// Medidas en pixels del dibujo. SCALE es cuántos pixels CSS mide cada uno.
+let SCALE = 4;
+let W = 320;
+let H = 180;
+// Cuánto se subió, y el tope.
+let height = 0;
+let top = 1;
+// Altura del suelo sobre el borde de abajo, y lugar de la escena de la fogata.
+let ground = 20;
+let sceneX = 0;
+// Centro de cada parada: { x, alt }.
+let spots = [];
+// Zonas con texto, en pixels del dibujo con height = 0: ahí no van estrellas.
+let quiet = [];
+// Fila de parches: centro del primero, separación y radio.
+let patchRow = { x: 0, alt: 0, step: 0, r: 0 };
+// El menú está fijo: su zona no se mueve con el scroll.
+let menu = { x0: 0, x1: 0, y1: 0 };
+
+let frame = 0;
+let toast = 0;
+let heat = 0;
+let charring = 0;
+let collapse = null;
+let falling = null;
+// mouse o foco encima de la fogata: la llama sube y salen más chispas
+let stoked = false;
+// golpe de la música, de 0 a 1
+let beat = 0;
+let meteor = null;
 
 const TOAST = ["#fafaf9", "#fef9c3", "#fbbf24", "#d97706", "#9a3412", "#18181b"];
 const FLAME = ["#fde047", "#f97316", "#dc2626"];
-// Fogata chica, a la altura de las manos del viajero sentado: el palo baja hacia el fuego.
+// La escena de la fogata mide 128 de ancho y el suelo está en la fila 52.
+const GROUND = 52;
 const FIRE_X = 54;
 const FIRE_HEIGHTS = [2, 4, 6, 7, 8, 8, 7, 6, 4, 2];
 // Esquina superior izquierda del malvavisco: justo afuera de la llama, así no se confunde con el centro
 // amarillo del fuego.
 const MALLOW = [50, 43];
-// Matas de pasto, cada una con su forma: [x, filas de arriba hacia abajo]. Apoyan sobre el suelo.
-const GRASS = [
-  [12, ["x..", "x.x", "xxx"]],
-  [79, [".x", "xx"]],
-  [99, ["..x.", "x.x.", "xxxx"]],
-  [104, ["x", "x", "xx"]],
+// Matas de pasto, cada una con su forma. Apoyan sobre el suelo.
+const TUFTS = [
+  ["x..", "x.x", "xxx"],
+  [".x", "xx"],
+  ["..x.", "x.x.", "xxxx"],
+  ["x", "x", "xx"],
 ];
-// Piedra redondeada: brillo arriba, sombra abajo a la derecha.
-const ROCK = [".hhh..", "hrrrrr", "rrrrrs", ".rrss."];
-// Como un objeto cuántico: la piedra solo cambia de lugar cuando nadie la mira.
-const ROCK_SPOTS = [90, 3, 73];
-// Bosque en capas: más lejos, más chico y más oscuro. [x, alto]
-const FAR_PINES = [[9, 8], [20, 8], [30, 10], [42, 9], [52, 12], [64, 8], [74, 10], [96, 11], [106, 8], [119, 7]];
-const MID_PINES = [[14, 13], [26, 14], [44, 17], [74, 15], [100, 18]];
-
-// Para que no se note el cuadrado, el cielo va en otro canvas más grande que se sale de la caja del
-// logo: estrellas y vía láctea se desparraman alrededor de la escena y se ralean al alejarse.
-// SPILL es cuánto se sale, en pixels de la escena, a los costados y hacia arriba.
-const skyCanvas = logo.querySelector(".sky");
-const skyCtx = skyCanvas.getContext("2d");
-const SPILL = 36;
-skyCanvas.width = W + SPILL * 2;
-skyCanvas.height = canvas.height + SPILL;
-const TOP = -SKY - SPILL;
-
-// Devuelve true con más probabilidad cuanto más cerca del centro del cielo esté (x, y).
-function inside(x, y) {
-  const nx = (x - W / 2) / (W / 2 + SPILL);
-  const ny = (y - (24 + TOP) / 2) / ((24 - TOP) / 2);
-  return Math.random() > (nx * nx + ny * ny) ** 1.5;
-}
-
-function scatter(count, make) {
-  const out = [];
-  while (out.length < count) {
-    const point = make();
-    if (inside(point.x, point.y)) out.push(point);
-  }
-  return out;
-}
-
-// Cada estrella brilla 4 cuadros de cada 80, desfasada del resto: titila de a una, no todas a la vez.
-const stars = scatter(60, () => ({ x: rand(W + SPILL * 2) - SPILL, y: rand(24 - TOP) + TOP, phase: rand(80) }));
-// Agujero negro en el cielo de la izquierda, en coordenadas de la escena. Aparece en el último tramo
-// del loop, cuando el sol ya es gigante roja: anticipa la supernova.
-const HOLE = [18, -43];
-// Aparece en el último cuarto del loop y entra en tres pasos: primero la sombra con los arcos
-// tenues, después el disco y al final todo encendido.
-const HOLE_FROM = 0.75;
-// Tramo del loop en el que el agujero se traga al planeta con anillo, que justo pasa cerca.
-const SWALLOW = [0.85, 0.97];
-// Como Gargantua: sombra negra, disco de acreción fino y largo que la cruza de canto (H caliente en
-// el medio, A y a hacia las puntas) y la parte de atrás del disco, doblada por la gravedad, que la
-// abraza en un arco grande arriba (U, u) y uno fino abajo (l).
-const HOLE_SPRITE = [
-  "..........uuuuu..........",
-  "........uuUUUUUuu........",
-  ".......uUkkkkkkkUu.......",
-  "......uUkkkkkkkkkUu......",
-  ".....uUkkkkkkkkkkkUu.....",
-  "......lkkkkkkkkkkkl......",
-  ".......lkkkkkkkkkl.......",
-  "........lkkkkkkkl........",
-  ".........lllllll.........",
-];
-// Colores de cada paso de entrada; lo que no tiene color en un paso todavía no se dibuja. En el
-// primero el disco todavía no existe.
-const HOLE_STAGES = [
-  null,
-  { k: "#000000", u: "#431407", U: "#431407", l: "#431407" },
-  { k: "#000000", u: "#7c2d12", U: "#9a3412", l: "#431407", a: "#431407", A: "#9a3412", H: "#c2410c" },
-  { k: "#000000", u: "#c2410c", U: "#fdba74", l: "#9a3412", a: "#9a3412", A: "#f97316", H: "#fef9c3" },
-];
-// El disco no queda horizontal: sube un poco hacia la derecha, cruzando la sombra en diagonal. Girar
-// todo el sprite deformaba la sombra en un ojo, así que solo se inclina el disco; rot lleva una celda
-// de la fila del disco a su lugar inclinado.
-const DISK = "aaaaAAAAHHHHHHHHHAAAAaaaa";
-const DISK_ROW = 5;
-const TILT = 0.25;
-const rot = (c) => [c, DISK_ROW + Math.round((12 - c) * TILT)];
-// Mientras se traga al planeta el disco titila; después queda alimentado, más brillante.
-const HOLE_FLARE = { ...HOLE_STAGES[3], A: () => (rand(3) ? "#f97316" : "#fdba74"), H: "#ffffff" };
-const HOLE_FED = { ...HOLE_STAGES[3], u: "#ea580c", U: "#fef9c3", a: "#c2410c", A: "#fdba74" };
-// El lado izquierdo del disco viene hacia nosotros y brilla un tono más (efecto Doppler).
-const DOPPLER = {
-  "#431407": "#7c2d12",
-  "#7c2d12": "#9a3412",
-  "#9a3412": "#c2410c",
-  "#c2410c": "#ea580c",
-  "#ea580c": "#f97316",
-  "#f97316": "#fdba74",
-};
-// Celdas del arco de atrás, de derecha a izquierda: por ahí pasan los grumos del disco al girar.
-const BACK_RING = HOLE_SPRITE.flatMap((row, r) => [...row].map((ch, c) => (ch === "u" ? [c, r] : null)))
-  .filter(Boolean)
-  .sort(([a, ra], [b, rb]) => b - a || ra - rb);
-// unas estrellas cerca del agujero, para que siempre haya alguna que se vea doblada por la lente
-for (let i = 0; i < 5; i++) {
-  const angle = (i / 5) * Math.PI * 2 + 0.4;
-  const d = 10 + rand(5);
-  stars.push({ x: Math.round(HOLE[0] + Math.cos(angle) * d), y: Math.round(HOLE[1] + Math.sin(angle) * d * 0.7), phase: rand(80) });
-}
-// Vía láctea: una franja diagonal de pixels apenas más claros que el fondo, detrás de las estrellas.
-const milkyWay = scatter(200, () => {
-  const t = Math.random();
-  const spread = (Math.random() + Math.random() - 1) * 12;
-  return {
-    x: Math.round(t * (W + SPILL * 2)) - SPILL,
-    y: Math.round(62 - t * 72 + spread) - SKY,
-    color: ["#19171f", "#1d1a28", "#221e30"][rand(3)],
-  };
-});
-// Suelo como una isla: cada fila más angosta que la de arriba y con los extremos deshechos en pixels sueltos.
-const soil = [
-  [5, 122, "#27272a"],
-  [9, 118, "#1c1c1f"],
-  [14, 113, "#1c1c1f"],
-  [21, 106, "#1c1c1f"],
-].flatMap(([from, to, color], row) =>
-  Array.from({ length: W }, (_, x) => {
-    const out = Math.max(from - x, x - to, 0);
-    return Math.random() < 1 - out / 7 ? [x, GROUND + row, color] : null;
-  }).filter(Boolean),
-);
-// Lomitas de 1 o 2 pixels sobre el suelo para que no sea una recta. Solo suman hacia arriba, así nada
-// queda flotando; bajo la fogata no hay, ahí están las brasas.
-for (let x = 8; x < 120; x++) {
-  const mound = Math.round(1.4 * Math.sin(x / 9) + 0.9 * Math.sin(x / 4.3 + 2) - 0.8);
-  if (x >= 46 && x < 74) continue;
-  for (let j = 1; j <= mound; j++) soil.push([x, GROUND - j, "#27272a"]);
-}
-// Alto actual de cada columna de la llama: deriva de a 1px en vez de saltar a un alto nuevo cada cuadro.
 const flames = FIRE_HEIGHTS.map((h) => h + 2);
-// Brasas bajo los leños y el resplandor que tiran sobre el suelo, más cerca más seguido.
-// Se sortean cada 300 ms y no en cada cuadro, si no titilan demasiado rápido.
-function kindle() {
-  const out = [];
-  for (let x = 30; x < 90; x++) {
-    const d = Math.abs(x - 59);
-    if (still ? d < 10 && x % 3 === 0 : rand(3) === 0 && rand(24) > d) out.push([x, GROUND, rand(2) ? "#7c2d12" : "#431407"]);
-    if (still ? d < 5 && x % 3 === 1 : rand(3) === 0 && rand(14) > d) out.push([x, GROUND + 1, "#431407"]);
-  }
-  for (let x = 50; x < 68; x++) out.push([x, GROUND, rand(5) ? "#431407" : "#9a3412"]);
-  return out;
-}
-let embers = kindle();
 const sparks = [];
-const smoke = [];
 const notes = [];
-let rockX = ROCK_SPOTS[0];
-let collapse = null;
-let frame = 0;
-let toast = 0;
-let heat = 0;
-let charring = 0;
-let nova = null;
-// estrella fugaz que cruza el cielo grande, en coordenadas del canvas del cielo
-let meteor = null;
-// onda de choque de la supernova: dónde y cuándo empezó
-let blast = null;
-// ráfaga de viento: -1 o 1 mientras dura, 0 sin viento. Inclina el humo.
-let wind = 0;
-let gust = 0;
-// mouse o foco encima de la fogata: la llama sube y salen más chispas
-let stoked = false;
-// Luciérnagas cerca de los pinos: cada una vaga alrededor de su lugar y se prende un rato de cada 40 cuadros.
-const fireflies = [
-  { home: [12, 40], phase: 0 },
-  { home: [104, 38], phase: 21 },
-].map((f) => ({ ...f, x: f.home[0], y: f.home[1] }));
+
 // Tiempo del loop en ms, con velocidad: ":speed 10" lo hace correr 10 veces más rápido. Se acumula
 // por tramos para que cambiar la velocidad no haga saltar lo que ya pasó.
 let loopTime = 0;
@@ -203,6 +91,9 @@ function clock() {
   lastClock = now;
   return loopTime;
 }
+
+// Cuánto va del ciclo de 22 minutos, de 0 a 1.
+const progress = () => (still ? 0.2 : Math.min(clock() / LOOP_MS, 1));
 
 function px(x, y, color, w = 1, h = 1) {
   ctx.fillStyle = color;
@@ -224,19 +115,144 @@ function sprite(rows, colors, x, y) {
   });
 }
 
-const PLANET = ["..aaa..", ".aaabb.", "aaaabbb", "aaabbbb", "aabbbbb", ".bbbbb.", "..bbb.."];
+// Letra de 3x5: cada dígito octal es una fila de tres pixels.
+const FONT = {
+  A: "25755", B: "65656", C: "34443", D: "65556", E: "74647", F: "74644", G: "34553", H: "55755", I: "72227",
+  J: "11152", K: "55655", L: "44447", M: "77555", N: "65555", O: "25552", P: "65644", Q: "25563", R: "65655",
+  S: "34216", T: "72222", U: "55557", V: "55552", W: "55775", X: "55255", Y: "55222", Z: "71247",
+  0: "75557", 1: "26227", 2: "61247", 3: "61216", 4: "55711", 5: "74616", 6: "74757", 7: "71222", 8: "75757", 9: "75717",
+  ".": "00002", ":": "02020", "-": "00700", ">": "42124", "(": "24442", ")": "21112", "%": "51245",
+};
 
-function disc(cx, cy, r, color) {
+function write(text, x, y, color) {
+  [...text].forEach((ch, i) => {
+    [...(FONT[ch] ?? "")].forEach((bits, r) => {
+      for (let c = 0; c < 3; c++) if (Number(bits) & (4 >> c)) px(x + i * 4 + c, y + r, color);
+    });
+  });
+}
+
+// De altitud en el mundo a fila en pantalla.
+const rowOf = (alt) => Math.round(H - alt + height);
+const visible = (y, margin) => y > -margin && y < H + margin;
+
+// Cielo: última luz ocre sobre el bosque, petróleo de noche y negro arriba. En bandas con tramado.
+// [altura de 0 a 1, rojo, verde, azul]
+const SKY = [
+  [0, 201, 138, 75],
+  [0.024, 184, 116, 67],
+  [0.038, 138, 90, 67],
+  [0.052, 84, 72, 74],
+  [0.068, 44, 63, 69],
+  [0.1, 27, 54, 62],
+  [0.2, 19, 46, 56],
+  [0.32, 15, 36, 48],
+  [0.45, 10, 22, 32],
+  [0.6, 8, 13, 20],
+  [0.75, 18, 13, 16],
+  [0.88, 11, 6, 7],
+  [1, 2, 2, 2],
+];
+const BANDS = 160;
+let skyImage;
+
+function skyColor(f, p) {
+  const i = Math.max(1, SKY.findIndex(([at]) => at >= f));
+  const [a, b] = [SKY[i - 1], SKY[i]];
+  const t = (f - a[0]) / (b[0] - a[0]);
+  const [r, g, bl] = [1, 2, 3].map((c) => a[c] + (b[c] - a[c]) * t);
+  // el final del loop se anticipa: todo el cielo se pone rojizo
+  const red = p * p;
+  return (255 << 24) | (Math.round(bl * (1 - red * 0.55)) << 16) | (Math.round(g * (1 - red * 0.35)) << 8) | Math.round(r + red * 46);
+}
+
+function sky(p) {
+  const bands = Array.from({ length: BANDS + 2 }, (_, i) => skyColor(Math.min(1, i / BANDS), p));
+  const pixels = new Uint32Array(skyImage.data.buffer);
+  for (let y = 0; y < H; y++) {
+    const v = clamp((H - y + height) / (H + top), 0, 1) * BANDS;
+    const band = Math.floor(v);
+    for (let x = 0; x < W; x++) pixels[y * W + x] = bands[v - band > bayer(x, y + height * 3) ? band + 1 : band];
+  }
+  ctx.putImageData(skyImage, 0, 0);
+}
+
+const inText = (x, y) =>
+  (y < menu.y1 && x > menu.x0 && x < menu.x1) || quiet.some((q) => x > q.x0 && x < q.x1 && y - height > q.y0 && y - height < q.y1);
+
+// Dos capas de estrellas que suben más lento que el resto: dan profundidad. Cuanto más alto, más hay.
+const STAR_TILE = 420;
+const STARS = Array.from({ length: 420 }, (_, i) => ({
+  x: hash(i * 3 + 1),
+  y: hash(i * 7 + 2) * STAR_TILE,
+  near: i % 3 === 0,
+  color: ["#57534e", "#6b7280", "#8f8984", "#a8c5c0", "#fed7aa"][Math.floor(hash(i * 11) ** 1.6 * 5)],
+  phase: Math.floor(hash(i * 5) * 90),
+}));
+// Vía láctea: nubes de polvo en diagonal, en la mitad de arriba del recorrido.
+const DUST = Array.from({ length: 2600 }, (_, i) => {
+  const t = hash(i * 2 + 9);
+  const spread = hash(i * 3 + 4) + hash(i * 5 + 6) + hash(i * 7 + 8) - 1.5;
+  return { t, x: 0.5 + 0.42 * Math.sin(t * 7) + spread * 0.42, color: ["#2b2420", "#1f2a30", "#33281f", "#1c2830"][i & 3] };
+});
+
+function stars() {
+  for (const d of DUST) {
+    const y = rowOf(H + top * (0.42 + d.t * 0.5));
+    if (y >= 0 && y < H) px(Math.round(d.x * W), y, d.color, 1 + (d.t * 97 & 1));
+  }
+  const density = 0.22 + 0.78 * Math.min(1, height / (top * 0.5));
+  STARS.forEach((s, i) => {
+    if (i / STARS.length > density) return;
+    const x = Math.floor(s.x * W);
+    const y = Math.floor((s.y + height * (s.near ? 0.45 : 0.2)) % STAR_TILE);
+    if (y >= H || inText(x, y)) return;
+    const twinkle = !still && (frame + s.phase) % 90 < 5;
+    px(x, y, twinkle ? "#fafaf9" : s.color);
+    if (!s.near || i % 4) return;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) px(x + dx, y + dy, "#3a4a50");
+  });
+  if (!meteor) return;
+  ["#fafaf9", "#a8a29e", "#78716c", "#57534e", "#3f3f46"].forEach((color, i) => px(meteor.x + i * 2, meteor.y - i, color, 2));
+}
+
+// Lo aprendido: una estrella fija sobre la fogata por cada loop terminado, unidas como una constelación.
+const LEARNED_MAX = 12;
+
+function constellation() {
+  // en angosto el texto está encima de la fogata: va en el hueco que queda entre los dos
+  const low = narrow.matches ? Math.min(ground + 92, H - Math.ceil(quiet[FIRE].y1) - 20) : ground + 92;
+  const shown = Array.from({ length: Math.min(learned, LEARNED_MAX) }, (_, i) => [
+    sceneX + 34 + i * 6,
+    rowOf(low + Math.round(hash(i * 9 + 2) * 16)),
+  ]);
+  shown.forEach((s, i) => i && line(...shown[i - 1], ...s, "#5a6a68"));
+  for (const [x, y] of shown) px(x, y, "#fef9c3", 2, 2);
+}
+
+// Bola con volumen: luz arriba a la izquierda y tramado entre tonos. ramp va de sombra a luz; pick
+// cambia los tonos de una zona.
+function ball(cx, cy, r, ramp, pick) {
   for (let dy = -r; dy <= r; dy++) {
-    const w = Math.round(Math.sqrt((r + 0.5) ** 2 - dy * dy) - 0.5);
-    px(cx - w, cy + dy, color, w * 2 + 1);
+    for (let dx = -r; dx <= r; dx++) {
+      const d2 = (dx * dx + dy * dy) / ((r + 0.4) * (r + 0.4));
+      if (d2 > 1) continue;
+      const light = (-0.55 * dx - 0.5 * dy) / r + 0.65 * Math.sqrt(1 - d2);
+      const v = clamp(light, 0, 0.999) * (ramp.length - 1) + bayer(cx + dx, cy + dy) * 0.9;
+      const tones = pick(dx, dy) ?? ramp;
+      px(cx + dx, cy + dy, tones[Math.min(tones.length - 1, Math.floor(v))]);
+    }
   }
 }
+
+// Todo lo que está quieto sobre el suelo se dibuja una vez en otro canvas.
+const land = document.createElement("canvas");
+let landTop = 0;
 
 // Pino en escalones. Cada uno sale distinto: ramas más o menos separadas, más gordo o más flaco y
 // bordes que se corren un pixel de cada lado, así ninguno es copia de otro. Se calcula una sola vez:
 // si se sorteara en cada cuadro, los bordes temblarían.
-function pine(cx, top, h, tier, colors, rim) {
+function pine(cx, top, h, tier, colors, rim, light) {
   tier += rand(3) - 1;
   const spread = 0.7 + Math.random() * 0.5;
   const color = colors[rand(colors.length)];
@@ -249,152 +265,66 @@ function pine(cx, top, h, tier, colors, rim) {
     const right = half + (tip ? rand(2) : 0) + (rand(3) === 0 ? rand(3) - 1 : 0);
     rows.push([cx - left, top + i, left + right + 1, color]);
     // los pinos cerca de la fogata toman un borde de luz del lado que la mira, más en la parte baja
-    if (rim && Math.abs(cx - FIRE_X - 5) < 24 && i > h / 3 && rand(3)) {
-      rows.push([cx < FIRE_X ? cx + right : cx - left, top + i, 1, rim]);
+    if (rim && Math.abs(cx - light) < 70 && i > h / 3 && rand(3)) {
+      rows.push([cx < light ? cx + right : cx - left, top + i, 1, rim]);
     }
   }
   return rows;
 }
 
-// Lomas lejanas detrás del bosque: tapan el sol mientras sale, así no queda apoyado sobre el suelo.
-const ridge = Array.from({ length: 111 }, (_, i) => {
-  const x = 9 + i;
-  const h = Math.round(4 + 1.5 * Math.sin(x / 7) + Math.sin(x / 3.1 + 1));
-  return [x, GROUND - h, h];
-});
-
-// Las lomas del horizonte se van poniendo rojizas a medida que el sol crece: el final se anticipa.
-const dusk = (p) => `rgb(${16 + Math.round(34 * p * p)} ${19 - Math.round(4 * p)} ${17 - Math.round(2 * p)})`;
-
-const forest = [
-  ...FAR_PINES.flatMap(([x, h]) => pine(x, GROUND - h, h, 4, ["#131815", "#131815", "#161e19"])),
-  ...MID_PINES.flatMap(([x, h]) => pine(x, GROUND - h, h, 5, ["#161e19", "#1a231c", "#1a231c"], "#2e2419")),
-  // pino del frente, en escalones como los pinos de pixel art
-  ...pine(116, 20, 28, 8, ["#1c2b22"]),
-];
-
-// Cuánto va del ciclo de 22 minutos, de 0 a 1.
-const progress = () => (still ? 0.2 : Math.min(clock() / LOOP_MS, 1));
-
-// Paso de entrada del agujero negro: 0 sin agujero, 1 anillo, 2 disco, 3 completo. Sigue mientras el
-// sol colapsa y lo borra la onda de choque.
-const holeStage = (p) => (blast || p < HOLE_FROM ? 0 : Math.min(3, 1 + Math.floor(((p - HOLE_FROM) / (1 - HOLE_FROM)) * 3)));
-
-// Cuánto va de tragarse al planeta, de 0 a 1.
-const swallowAt = (p) => (holeStage(p) ? Math.min(1, Math.max(0, (p - SWALLOW[0]) / (SWALLOW[1] - SWALLOW[0]))) : 0);
-
-// Mientras termina de tragarse al planeta, el disco se aviva: la materia que cae se calienta.
-const flaring = (p) => swallowAt(p) > 0.8 && p < SWALLOW[1] + 0.015;
-
-// Número entre 0 y 1 que depende solo de n: sirve para manchas que cambian de a saltos y no en cada cuadro.
-const hash = (n) => {
-  const v = Math.sin(n * 12.9898) * 43758.5453;
-  return v - Math.floor(v);
-};
-
-// Camino del planeta al caer: espiral que se cierra sobre el agujero, achatada como el disco (0,6).
-// Arranca donde estaba el planeta al empezar a caer, así no salta.
-function spiral(t) {
-  const [hx, hy] = HOLE;
-  const dx = Math.round(118 - SWALLOW[0] * 100) + 3 - hx;
-  const dy = (8 - SKY + 3 - hy) / 0.6;
-  const radius = Math.hypot(dx, dy) * (1 - t) ** 1.2;
-  const angle = Math.atan2(dy, dx) - t * Math.PI * 2.4;
-  return [Math.round(hx + Math.cos(angle) * radius), Math.round(hy + Math.sin(angle) * radius * 0.6), radius];
-}
-
-// El sol del horizonte se vuelve gigante roja a lo largo del ciclo; al final colapsa a un punto y recién
-// ahí explota. sunAt dice dónde está en este momento del loop: [x, y, radio].
-function sunAt(p) {
-  // arranca escondido bajo el horizonte y sube a medida que crece, como un amanecer lento
-  return [88, 56 - Math.round(p * 15), 2 + Math.round(p * 8)];
-}
-
-// Colores del sol según la etapa: [borde, medio, centro]. El borde más oscuro que el centro, como las
-// estrellas de verdad (oscurecimiento del limbo).
-const SUN_PHASES = [
-  [0.4, ["#fbbf24", "#fde047", "#fef9c3"]],
-  [0.7, ["#ea580c", "#f97316", "#fdba74"]],
-  [0.9, ["#c2410c", "#ea580c", "#f97316"]],
-  [1.01, ["#9a3412", "#dc2626", "#f97316"]],
-];
-
-function sun(p) {
-  let [x, y, r] = sunAt(p);
-  if (collapse) {
-    // con :supernova temprano el sol todavía está bajo el horizonte: sube para que se vea colapsar
-    y = Math.min(y, 44);
-    r = Math.max(r, 6);
-    const t = Math.min((performance.now() - collapse) / 2000, 1);
-    r = Math.round(r * (1 - t));
-    // al encogerse se calienta: de rojo pasa a blanco azulado
-    if (r === 0) return px(x, y, rand(2) ? "#ffffff" : "#e0f2fe");
-    disc(x, y, r + 1, `rgb(224 242 254 / ${0.2 + t * 0.4})`);
-    disc(x, y, r, t < 0.5 ? "#fdba74" : "#fef9c3");
-    return disc(x, y, Math.round(r / 2), "#ffffff");
+function buildLand() {
+  landTop = ground + 60;
+  land.width = W;
+  land.height = landTop;
+  const g = land.getContext("2d");
+  const put = (x, y, color, w = 1, h = 1) => {
+    g.fillStyle = color;
+    g.fillRect(x, y, w, h);
+  };
+  const floor = landTop - ground;
+  // montañas, dos capas
+  for (let x = 0; x < W; x++) {
+    const far = Math.round(26 + 11 * Math.sin(x / 31 + 1) + 6 * Math.sin(x / 13) + 2 * Math.sin(x / 4.1));
+    const near = Math.round(13 + 6 * Math.sin(x / 23 + 4) + 3 * Math.sin(x / 8.3));
+    put(x, floor - far, "#4a4243", 1, far);
+    put(x, floor - near, "#2b2f32", 1, near);
   }
-  // resplandor en anillos superpuestos: más fuerte cerca del sol y más grande a medida que crece.
-  // Radial y no un rectángulo, así no se ve el borde del canvas.
-  for (let g = r + 4 + Math.round(p * 20); g > r; g -= 2) disc(x, y, g, `rgb(249 115 22 / ${0.03 + p * 0.03})`);
-  const [edge, mid, core] = SUN_PHASES.find(([until]) => p < until)[1];
-  disc(x, y, r, edge);
-  disc(x, y, Math.round(r * 0.75), mid);
-  disc(x, y, Math.round(r * 0.4), core);
-  // de gigante roja la superficie hierve: celdas de convección más oscuras que cambian cada 2 s
-  if (p < 0.6 || r < 6) return;
-  const seed = Math.floor(frame / 20);
-  for (let i = 0; i < Math.round(r * 0.8); i++) {
-    const a = hash(seed * 31 + i) * Math.PI * 2;
-    // solo entre el centro y el borde: en el centro claro se leían como ojos y boca
-    const d = r * (0.45 + hash(seed * 17 + i * 7) * 0.4);
-    px(Math.round(x + Math.cos(a) * d), Math.round(y + Math.sin(a) * d), edge, 1 + (i % 2), 1);
+  // bosque: más lejos, más chico y más oscuro. Se abre donde está la fogata.
+  const fire = sceneX + FIRE_X + 5;
+  const rows = [];
+  for (let x = -4; x < W + 6; x += 6 + rand(5)) rows.push(...pine(x, floor - 11 - rand(8), 19, 4, ["#14161c", "#161920"]));
+  for (let x = -2; x < W + 6; x += 9 + rand(9)) {
+    const h = 18 + rand(9);
+    rows.push(...pine(x, floor - h, h, 5, ["#171d1d", "#1a231f"], "#4a2a1c", fire));
   }
-  // y el borde ya no es un círculo perfecto: algún pixel suelto asoma afuera
-  for (let i = 0; i < 4; i++) {
-    const a = hash(seed * 13 + i * 3) * Math.PI * 2;
-    px(Math.round(x + Math.cos(a) * (r + 1)), Math.round(y + Math.sin(a) * (r + 1)), edge);
+  for (let x = 2; x < W + 8; x += 17 + rand(16)) {
+    if (Math.abs(x - fire + 8) < 52) continue;
+    const h = 30 + rand(14);
+    rows.push(...pine(x, floor - h, h - 3, 8, ["#1c2b22", "#1a2720"], "#3d2a1e", fire));
+    rows.push([x - 1, floor - 3, 3, "#27211f"]);
   }
-}
-
-function sky() {
-  const p = progress();
-  sun(p);
-  const x = Math.round(118 - p * 100);
-  const y = 8 - SKY;
-  // desde que empieza a caer lo dibuja swallowed(); no depende del agujero, que se apaga al colapsar el
-  // sol, si no el planeta reaparecía justo antes de la supernova
-  if (p < SWALLOW[0]) {
-    sprite(PLANET, { a: "#64748b", b: "#475569" }, x, y);
-    line(x - 4, y + 5, x + 10, y + 1, "#94a3b8");
+  // la luz del fuego se ve en lo que toca: los pinos cercanos se entibian por escalones, no el aire
+  const warm = { "#14161c": ["#221c1a", "#33231a"], "#161920": ["#241e1b", "#36251b"], "#171d1d": ["#2a221a", "#432b1b"], "#1a231f": ["#2d251b", "#472e1c"] };
+  for (const [x, y, w, color] of rows) {
+    for (let i = x; i < x + w; i++) {
+      const d = Math.hypot(i - fire, (y - floor + 6) * 1.5);
+      put(i, y, (d < 24 ? warm[color]?.[1] : d < 42 ? warm[color]?.[0] : null) ?? color);
+    }
   }
-  if (!nova) return;
-  const r = nova.t < 6 ? nova.t : Math.max(0, 6 - ((nova.t - 6) >> 1));
-  const color = nova.t < 10 ? "#e0f2fe" : "#7dd3fc";
-  line(nova.x - r, nova.y, nova.x + r, nova.y, color);
-  line(nova.x, nova.y - r, nova.x, nova.y + r, color);
-}
-
-function land() {
-  const tint = dusk(progress());
-  for (const [x, y, h] of ridge) px(x, y, tint, 1, h);
-  for (const [x, y, w, color] of forest) px(x, y, color, w);
-  px(115, 48, "#27272a", 3, 4);
-  for (const [x, y, color] of soil) px(x, y, color);
-  // sombra corta del tronco y del viajero, hacia el lado contrario al fuego
-  px(13, GROUND, "#18181b", 10);
-  // piedra y pasto
-  // de noche y lejos del fuego: tonos bajos, si no la piedra brilla más que el viajero
-  sprite(ROCK, { h: "#57534e", r: "#3f3f46", s: "#27272a" }, rockX, GROUND - 4);
-  // el costado de la piedra que mira al fuego toma la luz
-  const lit = rockX > FIRE_X ? rockX : rockX + 5;
-  if (Math.abs(lit - FIRE_X - 5) < 30) px(lit, GROUND - 3, rand(3) ? "#7c2d12" : "#9a3412", 1, 2);
-  for (const [x, rows] of GRASS) {
-    sprite(rows, { x: "#365314" }, x, GROUND - rows.length);
-    px(x, GROUND - 1, "#2f3d2a", rows.at(-1).length);
+  // suelo con lomitas; bajo la fogata es liso
+  for (let x = 0; x < W; x++) {
+    const flat = Math.abs(x - fire + 12) < 40;
+    const mound = flat ? 0 : Math.max(0, Math.round(1.4 * Math.sin(x / 9) + 0.9 * Math.sin(x / 4.3 + 2) - 0.6));
+    put(x, floor - mound, "#2b2628", 1, mound + 1);
+    put(x, floor + 1, "#1e1a1d", 1, 2);
+    put(x, floor + 3, "#161316", 1, ground);
+    if (rand(14) === 0) put(x, floor + 3 + rand(3), "#2b2628", 1 + rand(3));
   }
-  for (const [x, y, color] of embers) px(x, y, color);
-  if (still) return;
-  for (const f of fireflies) if ((frame + f.phase) % 40 < 10) px(f.x, f.y, (frame + f.phase) % 40 < 3 ? "#4d7c0f" : "#bef264");
+  for (let x = 3; x < W; x += 13 + rand(22)) {
+    if (Math.abs(x - fire + 12) < 34) continue;
+    const tuft = TUFTS[rand(TUFTS.length)];
+    tuft.forEach((row, r) => [...row].forEach((ch, c) => ch === "x" && put(x + c, floor - tuft.length + r, "#365314")));
+  }
 }
 
 // Viajero sentado mirando al fuego, un poco encorvado: casco de astronauta, remera negra y pantalón
@@ -435,7 +365,7 @@ const TRAVELER = [
   "..............vvSvvv",
   "..............oooooo",
 ];
-// Mismo casco mirando para arriba: el visor sube una fila. Se usa mientras explota una estrella lejana.
+// Mismo casco mirando para arriba: el visor sube una fila. Se usa apenas quien visita empieza a subir.
 const HEAD_UP = [
   "........wWWWw",
   ".......wWhffffL",
@@ -500,7 +430,7 @@ const BARK = {
 
 function traveler() {
   sprite(LOG, BARK, 22, 46);
-  sprite([...(nova ? HEAD_UP : TRAVELER.slice(0, 9)), ...TRAVELER.slice(9)], SUIT, 20, 23);
+  sprite([...(height > 12 ? HEAD_UP : TRAVELER.slice(0, 9)), ...TRAVELER.slice(9)], SUIT, 20, 23);
 }
 
 function fire() {
@@ -523,16 +453,11 @@ function fire() {
       px(FIRE_X + i, 47 - j, color);
     }
   });
-  for (const s of smoke) px(s.x, s.y, s.life > 20 ? "#57534e" : s.life > 10 ? "#3f3f46" : "#27272a");
   for (const s of sparks) px(s.x, s.y, s.life > 3 ? "#fbbf24" : "#f97316");
 }
 
 // Corchea de 3x4 que sube desde el viajero mientras suena la música.
 const NOTE = [".xx", ".x.", "xx.", "xx."];
-
-function musicNotes() {
-  for (const n of notes) sprite(NOTE, { x: n.life > 20 ? "#e7e5e4" : n.life > 10 ? "#78716c" : "#3f3f46" }, n.x, n.y);
-}
 
 function marshmallow() {
   // cada 6 s lo da vuelta: baja 1px y muestra el lado de abajo, más tostado
@@ -552,182 +477,871 @@ function marshmallow() {
   }
 }
 
-// Un pixel en el canvas del cielo, en coordenadas de la escena.
-function skyPx(x, y, color, w = 1) {
-  skyCtx.fillStyle = color;
-  skyCtx.fillRect(x + SPILL, y - TOP, w, 1);
+// Halo con tramado para las luces: satélite y sol.
+function glow(cx, cy, r, color, strength) {
+  ctx.fillStyle = color;
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const d = Math.hypot(dx, dy) / r;
+      if (d < 1 && (1 - d) * strength > bayer(cx + dx, cy + dy)) ctx.fillRect(cx + dx, cy + dy, 1, 1);
+    }
+  }
 }
 
-function drawHole(stage) {
-  const p = progress();
-  const fed = swallowAt(p) === 1;
-  const colors = stage < 3 ? HOLE_STAGES[stage] : flaring(p) ? HOLE_FLARE : fed ? HOLE_FED : HOLE_STAGES[3];
-  const [ox, oy] = [HOLE[0] - 12, HOLE[1] - 5];
-  const paint = (c, [x, y], ch) => {
-    let color = colors[ch];
-    if (!color) return;
-    if (typeof color === "function") color = color();
-    if (c < 12 && "uUaA".includes(ch)) color = DOPPLER[color] ?? color;
-    skyPx(ox + x, oy + y, color);
+// El humo se deshace apenas pasa los pinos; las chispas son el hilo que se sigue al subir.
+function plume() {
+  const x0 = sceneX + FIRE_X + 5;
+  const reach = Math.min(95, H * 0.5);
+  for (let i = 0; i < 60; i++) {
+    const t = (hash(i) + frame * 0.006) % 1;
+    const y = rowOf(ground + 16 + t * reach);
+    if (!visible(y, 4) || hash(i * 3) < t) continue;
+    const x = Math.round(x0 + Math.sin(t * 5 + frame * 0.01) * t * 6 + (hash(i * 5) - 0.5) * (3 + t * 9));
+    if (inText(x, y)) continue;
+    const size = 1 + Math.floor(t * 1.5 + hash(i * 7));
+    px(x, y, t < 0.3 ? "#79706a" : t < 0.65 ? "#5f5d5a" : "#46504f", size, Math.max(1, size - 1));
+  }
+  // algunas chispas no se apagan: siguen hasta ser estrellas
+  for (let i = 0; i < 34; i++) {
+    const t = (hash(i * 13) + frame * 0.0021) % 1;
+    const y = rowOf(ground + 12 + t * H * 3.4);
+    if (!visible(y, 2)) continue;
+    const x = Math.round(x0 + Math.sin(t * 13 + i) * (3 + t * 40));
+    if (!inText(x, y)) px(x, y, t < 0.3 ? "#f97316" : t < 0.65 ? "#fbbf24" : "#fef9c3");
+  }
+}
+
+// Los dos Sony Ericsson: el T290 y el K790 con la cámara abierta.
+function phones() {
+  const { x, alt } = spots[PHONES];
+  const y = rowOf(alt);
+  if (!visible(y, 50)) return;
+  const float = (phase) => (still ? 0 : Math.round(Math.sin(frame / 18 + phase) * 2));
+  t290(x - 33, y - 22 + float(2));
+  k790(x + 4, y - 34 + float(0));
+}
+
+function body(x, y, w, h, color, light, dark) {
+  px(x + 2, y, color, w - 4, h);
+  px(x + 1, y + 1, color, w - 2, h - 2);
+  px(x, y + 3, color, w, h - 6);
+  px(x, y + 3, light, 1, h - 6);
+  px(x + 3, y, light, w - 6);
+  px(x + w - 1, y + 3, dark, 1, h - 6);
+  px(x + 3, y + h - 1, dark, w - 6);
+}
+
+// Logo: la bolita verde.
+function orb(x, y) {
+  px(x, y, "#65a30d", 2, 2);
+  px(x, y, "#d9f99d");
+}
+
+function t290(x, y) {
+  body(x, y, 25, 56, "#8fa3b0", "#d5dfe4", "#52636e");
+  orb(x + 12, y + 3);
+  px(x + 3, y + 6, "#3c4a53", 19, 19);
+  px(x + 5, y + 8, "#a9c7d6", 15, 15);
+  px(x + 5, y + 8, "#2b5c8a", 15, 3);
+  for (let i = 0; i < 9; i++) {
+    const on = !still && Math.floor(frame / 9) % 9 === i;
+    px(x + 6 + (i % 3) * 5, y + 12 + Math.floor(i / 3) * 4, on ? "#f97316" : "#5b8299", 3, 2);
+  }
+  // botón de navegación entre las dos teclas de función
+  px(x + 9, y + 28, "#d5dfe4", 7, 6);
+  px(x + 11, y + 30, "#6d808c", 3, 2);
+  px(x + 3, y + 29, "#d5dfe4", 4, 2);
+  px(x + 18, y + 29, "#d5dfe4", 4, 2);
+  keypad(x + 3, y + 37, "#d5dfe4", "#6d808c");
+}
+
+// Doce teclas; las de los costados bajan un pixel, en arco.
+function keypad(x, y, color, shade) {
+  for (let i = 0; i < 12; i++) {
+    const kx = x + (i % 3) * 7;
+    const ky = y + Math.floor(i / 3) * 4 + (i % 3 === 1 ? 1 : 0);
+    px(kx, ky, color, 5, 2);
+    px(kx + 1, ky + 2, shade, 3);
+  }
+}
+
+function k790(x, y) {
+  body(x, y, 29, 66, "#24272b", "#6b737a", "#0f1113");
+  px(x + 11, y + 2, "#6b737a", 7);
+  px(x + 2, y + 5, "#0b0c0e", 25, 29);
+  viewfinder(x + 3, y + 6);
+  orb(x + 14, y + 35);
+  // joystick, con dos teclas de cada lado
+  px(x + 12, y + 39, "#aab2b8", 6, 6);
+  px(x + 14, y + 41, "#3a3f45", 2, 2);
+  for (const dx of [4, 20]) {
+    px(x + dx, y + 39, "#8b949b", 5, 2);
+    px(x + dx, y + 43, "#8b949b", 5, 2);
+  }
+  keypad(x + 5, y + 48, "#c3cacf", "#565d64");
+}
+
+// La cámara apunta a la fogata: con el driver original y con el modificado.
+function viewfinder(x, y) {
+  const w = 23;
+  const t = still ? 60 : frame % 110;
+  const modded = t >= 45;
+  const tones = modded ? ["#1b363e", "#54484a", "#b87443", "#1c2b22"] : ["#39464a", "#55575a", "#7a7470", "#2c3331"];
+  px(x, y, tones[0], w, 10);
+  px(x, y + 10, tones[1], w, 4);
+  px(x, y + 14, tones[2], w, 6);
+  for (let i = 0; i < w; i++) {
+    const tall = 3 + Math.round(2 * Math.abs(Math.sin(i * 0.6)) + Math.sin(i * 0.25));
+    px(x + i, y + 22 - tall, tones[3], 1, tall + 5);
+  }
+  px(x + 10, y + 22, modded ? "#dc2626" : "#8a6a58", 4, 3);
+  px(x + 11, y + 20, modded ? "#f97316" : "#a08c74", 2, 4);
+  px(x + 11, y + 23, modded ? "#fde047" : "#c0b69a", 2);
+  // con el driver original, la foto sale con ruido
+  if (!modded) for (let i = 0; i < 26; i++) px(x + rand(w), y + rand(27), i % 2 ? "#6f7675" : "#2f3536");
+  for (const [dx, dy, sx, sy] of [[5, 6, 1, 1], [18, 6, -1, 1], [5, 21, 1, -1], [18, 21, -1, -1]]) {
+    px(x + dx - (sx < 0 ? 2 : 0), y + dy, "#fafaf9", 3);
+    px(x + dx, y + dy - (sy < 0 ? 2 : 0), "#fafaf9", 1, 3);
+  }
+  // disparo
+  if (t === 45 || t === 100) px(x, y, "#fafaf9", w, 27);
+}
+
+// pireal: la consulta se lee de izquierda a derecha y cada pieza cae en su lugar del árbol, que queda
+// en el cielo como una constelación. [texto, x, y, padre, columna y fila en la consulta]
+const QUERY = ["PROJECT NAME (", "SELECT AGE > 30 (PEOPLE))"];
+const NODES = [
+  ["PROJECT", 0, 0, null, 0, 0],
+  ["NAME", -36, 22, 0, 8, 0],
+  ["SELECT", 16, 20, 0, 0, 1],
+  [">", -6, 44, 2, 11, 1],
+  ["AGE", -26, 66, 3, 7, 1],
+  ["30", 8, 68, 3, 13, 1],
+  ["PEOPLE", 30, 46, 2, 17, 1],
+];
+const READ = 9;
+
+function tree() {
+  const { x, alt } = spots[TREE];
+  const y = rowOf(alt);
+  if (!visible(y, 70)) return;
+  const t = still ? 999 : frame % 190;
+  const parsed = Math.min(NODES.length, Math.floor(t / READ));
+  // orden de lectura: el operador se lee después de su primer término
+  const order = [0, 1, 2, 4, 3, 5, 6];
+  const lit = new Set(order.slice(0, parsed));
+  const [qx, qy] = [x - 50, y - 60];
+  QUERY.forEach((text, i) => write(text, qx, qy + i * 8, "#6f8286"));
+  for (const i of lit) write(NODES[i][0], qx + NODES[i][4] * 4, qy + NODES[i][5] * 8, "#fdba74");
+  if (parsed < NODES.length) {
+    const [text, , , , col, row] = NODES[order[parsed]];
+    px(qx + col * 4 - 1, qy + row * 8 - 1, "#f97316", text.length * 4 + 1, 7);
+    write(text, qx + col * 4, qy + row * 8, "#121212");
+  }
+  const place = ([, dx, dy]) => [x + dx, y - 30 + dy];
+  for (const i of lit) {
+    const parent = NODES[i][3];
+    if (parent !== null && lit.has(parent)) line(...place(NODES[parent]), ...place(NODES[i]), "#4a666b");
+  }
+  for (const i of lit) {
+    const [nx, ny] = place(NODES[i]);
+    const text = NODES[i][0];
+    for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) px(nx + dx, ny + dy, "#8fb3b0");
+    px(nx - 1, ny - 1, "#fef9c3", 3, 3);
+    write(text, nx + 6, ny - 2, "#cfd8d6");
+  }
+}
+
+// Nubes en pixels: lomos redondos y panza plana.
+const CLOUDS = Array.from({ length: 11 }, (_, i) => ({
+  at: hash(i * 3 + 2),
+  x: hash(i * 7 + 5),
+  w: 34 + Math.floor(hash(i * 11) * 46),
+  speed: 0.02 + hash(i * 5) * 0.05,
+  seed: i,
+})).map((c) => {
+  // cada lomo es medio círculo; el del medio, más grande
+  const lobes = [0.16, 0.36, 0.58, 0.82].map((at, k) => ({
+    at: at * c.w,
+    r: c.w * ([0.12, 0.19, 0.22, 0.14][k] + hash(c.seed * 17 + k) * 0.05),
+  }));
+  const tops = Array.from({ length: c.w }, (_, i) =>
+    Math.round(Math.max(2, ...lobes.map((l) => Math.sqrt(Math.max(0, l.r ** 2 - (i - l.at) ** 2))))),
+  );
+  return { ...c, tops };
+});
+
+function clouds() {
+  const from = spots[PHONES].alt + 62;
+  const to = spots[SKIES].alt + 44;
+  for (const c of CLOUDS) {
+    const y = rowOf(from + c.at * (to - from));
+    if (!visible(y, 24)) continue;
+    const span = W + c.w * 2;
+    const x0 = Math.round((c.x * span + frame * c.speed) % span) - c.w;
+    for (let i = 0; i < c.w; i++) {
+      const h = c.tops[i];
+      px(x0 + i, y - h, "#3f6068", 1, 2);
+      px(x0 + i, y - h + 2, "#2b4750", 1, Math.max(0, h - 2));
+      px(x0 + i, y, "#223a43", 1, 1 + (i + c.seed) % 2);
+    }
+  }
+}
+
+// El logo de ninja-ide pasado a pixels. Flota y cada tanto parpadea.
+const NINJA = new Image();
+NINJA.src = "/ninja-ide.png";
+const NINJA_SIZE = 60;
+
+function ninja() {
+  const { x, alt } = spots[SKIES];
+  const y = rowOf(alt + (still ? 0 : Math.sin(frame / 14) * 3)) - NINJA_SIZE / 2;
+  if (!visible(y, NINJA_SIZE)) return;
+  const x0 = x - NINJA_SIZE / 2;
+  ctx.drawImage(NINJA, x0, y);
+  if (still || frame % 52 > 1) return;
+  px(x0 + 23, y + 8, "#e3262e", 3, 4);
+  px(x0 + 34, y + 45, "#e3262e", 4, 3);
+}
+
+// Borde de la atmósfera, visto de canto: abajo queda el aire, arriba el espacio.
+function airglow() {
+  const base = spots[ORBIT].alt - Math.min(68, H * 0.33);
+  if (!visible(rowOf(base), 60)) return;
+  const tones = ["#d9f99d", "#5eead4", "#2f8f8a", "#24607a", "#23457a", "#1f3468"];
+  for (let x = 0; x < W; x++) {
+    const curve = ((x - W / 2) / W) ** 2 * 34;
+    const y = rowOf(base - curve);
+    tones.forEach((color, i) => {
+      for (let k = i * 3; k < i * 3 + 3; k++) if (i < 2 ? k === i * 3 : bayer(x, y + k) > k * 0.045) px(x, y + k, color);
+    });
+  }
+}
+
+// El satélite se dibuja una vez, nivelado; en cada cuadro se inclina corriendo sus columnas.
+const craft = document.createElement("canvas");
+craft.width = 78;
+craft.height = 46;
+
+function buildCraft() {
+  const g = craft.getContext("2d");
+  const put = (x, y, color, w = 1, h = 1) => {
+    g.fillStyle = color;
+    g.fillRect(39 + x, 23 + y, w, h);
   };
-  HOLE_SPRITE.forEach((row, r) => [...row].forEach((ch, c) => ch !== "." && paint(c, [c, r], ch)));
-  [...DISK].forEach((ch, c) => paint(c, rot(c), ch));
-  if (stage < 2) return;
-  if (fed) {
-    // disco más grueso y más largo
-    for (const [c, r] of [[-1, 0], [25, 0], [2, -1], [3, -1], [21, 1], [22, 1]]) skyPx(ox + c, oy + rot(c)[1] + r, colors.a);
+  put(-34, 0, "#a8a29e", 68);
+  for (const x0 of [-38, 13]) {
+    put(x0, -8, "#c7d2fe", 26, 17);
+    for (let i = 0; i < 8; i++) put(x0 + 1 + (i >> 1) * 6 + (i >> 2), -7 + (i % 2) * 8, ((i >> 1) + i) % 2 ? "#1d4ed8" : "#1e40af", 5, 7);
   }
-  // el disco gira: grumos calientes cruzan por delante de izquierda a derecha y vuelven por el arco
-  for (const offset of [0, 13]) {
-    const front = (Math.floor(frame / 2) + offset) % 25;
-    if (front < 8 || front > 16) skyPx(ox + front, oy + rot(front)[1], front < 12 ? "#fdba74" : "#f97316");
-    const [bc, br] = BACK_RING[(Math.floor(frame / 3) + offset) % BACK_RING.length];
-    skyPx(ox + bc, oy + br, "#c2410c");
-  }
-}
-
-// Al final del loop el planeta pasa cerca del agujero negro y se lo traga. Primero se le rompe el anillo
-// y los pedazos caen por delante; después la marea lo estira en una tira a lo largo de la espiral, que
-// se calienta al acercarse al disco; lo que cruza el horizonte deja de verse. Va en el cielo grande
-// porque la espiral se sale de la escena por la izquierda.
-const PLANET_GRAYS = ["#94a3b8", "#64748b", "#475569", "#334155"];
-
-function swallowed() {
-  const swallow = swallowAt(progress());
-  if (swallow === 0 || swallow === 1) return;
-  // pedazos del anillo, adelantados en la espiral
-  if (swallow < 0.5) {
-    for (let k = 1; k <= 5; k++) {
-      const [x, y, radius] = spiral(Math.min(1, swallow + k * 0.04));
-      if (radius > 5 && hash(k * 3) > swallow) skyPx(x, y, k < 3 ? "#94a3b8" : "#64748b");
+  // cuerpo con manta térmica dorada
+  for (let dy = -11; dy < 11; dy++) {
+    for (let dx = -9; dx < 9; dx++) {
+      const v = 0.75 - dx / 24 - dy / 40 + (hash(dx * 5 + dy * 13) - 0.5) * 0.5;
+      put(dx, dy, v > 0.95 ? "#fde68a" : v > 0.65 ? "#f59e0b" : v > 0.4 ? "#b45309" : "#7c2d12");
     }
   }
-  if (swallow < 0.25) {
-    const [cx, cy] = spiral(swallow);
-    PLANET.forEach((row, r) =>
-      [...row].forEach((ch, c) => ch !== "." && skyPx(cx - 3 + c, cy - 3 + r, ch === "a" ? "#64748b" : "#475569")),
-    );
-    // el anillo se va deshaciendo: cada vez le faltan más pixels
-    for (let i = -7; i <= 7; i++) {
-      if (hash(i + 20) > swallow * 4) skyPx(cx + i, cy - Math.round(i * 0.3), "#94a3b8");
+  put(-9, -3, "#e7e5e4", 18, 5);
+  // cámara apuntando a la Tierra
+  put(-5, 11, "#a8a29e", 10, 3);
+  put(-4, 14, "#44403c", 8, 4);
+  put(-2, 17, "#5eead4", 4);
+  // star tracker: un tubo que mira para el otro lado
+  put(-4, -16, "#57534e", 8, 5);
+  put(-5, -18, "#a8a29e", 10, 2);
+  put(-3, -18, "#0b0c0e", 6);
+}
+buildCraft();
+
+// Estrellas que reconoce el star tracker, desde el centro del satélite.
+const PATTERN = [[-40, -46], [-22, -62], [-3, -48], [17, -64], [36, -45]];
+
+function satellite() {
+  const { x: cx, alt } = spots[ORBIT];
+  const cy = rowOf(alt - 16);
+  if (!visible(cy, 80)) return;
+  // busca, reconoce las cinco y recién ahí queda nivelado
+  const t = still ? 100 : frame % 170;
+  const found = Math.min(PATTERN.length, Math.floor(t / 11));
+  const locked = found === PATTERN.length;
+  const lost = Math.max(0, 1 - t / 62);
+  const tilt = locked ? 0 : lost * (0.3 + 0.12 * Math.sin(t / 5));
+  if (!locked) {
+    for (const [dx, dy] of PATTERN.slice(found, found + 1)) line(cx, cy - 19, cx + dx, cy + dy, "#2a5a5a");
+  }
+  if (locked) PATTERN.forEach((s, i) => i && line(cx + PATTERN[i - 1][0], cy + PATTERN[i - 1][1], cx + s[0], cy + s[1], "#2f8f8a"));
+  PATTERN.forEach(([dx, dy], i) => {
+    px(cx + dx - 1, cy + dy, "#fef9c3", 3);
+    px(cx + dx, cy + dy - 1, "#fef9c3", 1, 3);
+    if (i >= found) return;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      px(cx + dx + sx * 4 - (sx > 0 ? 1 : 0), cy + dy + sy * 4, "#5eead4", 2);
+      px(cx + dx + sx * 4, cy + dy + sy * 4 - (sy > 0 ? 1 : 0), "#5eead4", 1, 2);
     }
-    return;
-  }
-  // tira estirada: de la cola (gris, fría) a la cabeza (naranja, caliente cerca del disco)
-  const length = 0.05 + swallow * 0.15;
-  for (let t = Math.max(0, swallow - length); t <= swallow; t += 0.004) {
-    const [x, y, radius] = spiral(t);
-    if (radius <= 5) continue;
-    const along = (t - (swallow - length)) / length;
-    const color = radius < 9 ? (rand(3) ? "#f97316" : "#fdba74") : PLANET_GRAYS[3 - Math.min(3, Math.floor(along * 4))];
-    skyPx(x, y, color);
-    // la cabeza todavía tiene cuerpo: dos pixels de alto
-    if (along > 0.8 && swallow < 0.7) skyPx(x, y + 1, PLANET_GRAYS[1]);
-  }
+  });
+  if (locked) write("LOCKED", cx - 11, cy - 36, "#5eead4");
+  for (let i = 0; i < craft.width; i++) ctx.drawImage(craft, i, 0, 1, 46, cx - 39 + i, cy - 23 + Math.round((i - 39) * tilt), 1, 46);
 }
 
-// Lo aprendido: una estrella fija por cada supernova vista, unidas por líneas tenues como una
-// constelación que crece con cada vuelta. El camino sale siempre igual, así cada visita suma a la misma.
-const LEARNED_MAX = 12;
-const learnedStars = Array.from({ length: LEARNED_MAX }).reduce((path, _, i) => {
-  const [x, y] = path.at(-1) ?? [46, -92];
-  return [...path, i === 0 ? [x, y] : [x + 5 + Math.round(hash(i * 5) * 6), y + Math.round(hash(i * 9) * 12) - 6]];
-}, []);
+// El mismo satélite visto desde el fuego: cruza el cielo entre el menú y el nombre. Tocarlo sube hasta
+// su parada.
+const PASS_EVERY = 420;
+const PASS_FRAMES = 230;
+const PASS = ["bb.www.bb", "bbwwgwwbb", "bb.www.bb"];
+let passY = 0;
 
-function skyLine([x0, y0], [x1, y1], color) {
-  const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
-  for (let i = 1; i < n; i++) skyPx(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), color);
+function pass() {
+  const t = still ? 0.72 : ((frame + PASS_EVERY - 30) % PASS_EVERY) / PASS_FRAMES;
+  passButton.hidden = t >= 1;
+  if (t >= 1) return;
+  const x = Math.round(t * (W + 24)) - 12;
+  const y = passY - Math.round(Math.sin(t * Math.PI) * 4);
+  passButton.style.left = `${x * SCALE - 24}px`;
+  passButton.style.top = `${stops[FIRE].offsetTop + y * SCALE - 24}px`;
+  const glint = !still && frame % 14 < 3;
+  sprite(PASS, { b: glint ? "#dbeafe" : "#5b8fd6", w: "#e7e5e4", g: "#f59e0b" }, x - 4, y - 1 + height);
+  if (glint) for (const [dx, dy] of [[0, -3], [0, 3], [0, -2], [0, 2]]) px(x + dx, y + dy + height, "#fef9c3");
 }
 
-function constellation() {
-  const shown = learnedStars.slice(0, Math.min(learned, LEARNED_MAX));
-  shown.forEach((star, i) => i > 0 && skyLine(shown[i - 1], star, "#1d1a28"));
-  for (const [x, y] of shown) skyPx(x, y, "#e7e5e4");
-}
-
-// Mismas coordenadas que la escena, corridas por el SPILL.
-function starfield() {
-  skyCtx.clearRect(0, 0, skyCanvas.width, skyCanvas.height);
-  for (const m of milkyWay) skyPx(m.x, m.y, m.color, 2);
-  const hole = holeStage(progress());
-  for (const s of stars) {
-    const color = !still && (frame + s.phase) % 80 < 4 ? "#a8a29e" : "#57534e";
-    let [x, y] = [s.x, s.y];
-    // lente gravitacional: cerca del agujero la estrella se corre hacia afuera y se estira en arco
-    const [dx, dy] = [x - HOLE[0], y - HOLE[1]];
+// Parches de las misiones, dibujados a partir de los bordados de verdad.
+const PATCHES = [
+  // ÑuSat 6: globo con órbitas y el satélite marrón
+  (dx, dy) => {
+    if (dx > 0.05 && dx < 0.5 && dy > -0.55 && dy < -0.1) return (dx * 9 + dy * 9) & 1 ? "#6b3f2a" : "#9a6240";
     const d = Math.hypot(dx, dy);
-    // la lente se hace más fuerte con cada paso de entrada
-    const push = hole && d > 0 && d < 16 ? Math.round(((3 * (1 - d / 16) + 1) * hole) / 3) : 0;
-    if (push) {
-      x += Math.round((dx / d) * push);
-      y += Math.round((dy / d) * push);
-      skyPx(x - Math.round(dy / d), y + Math.round(dx / d), "#3f3f46");
-      skyPx(x + Math.round(dy / d), y - Math.round(dx / d), "#3f3f46");
+    if (d > 0.74) return Math.abs(Math.sin(Math.atan2(dy, dx) * 5)) > 0.93 && d < 0.95 ? "#d6b25e" : null;
+    if (d > 0.64) return "#3b78b8";
+    if (Math.hypot(dx + 0.15, dy - 0.3) < 0.24) return "#2f6fb0";
+    return [[-0.3, -0.3], [0.3, 0.3], [-0.42, 0.2]].some(([x, y]) => Math.abs(Math.hypot(dx - x, dy - y) - 0.2) < 0.05) ? "#a9b4c4" : null;
+  },
+  // ÑuSat 9-18: cohete en diagonal sobre la Tierra
+  (dx, dy) => {
+    const along = dx * 0.96 - dy * 0.28;
+    const across = dx * 0.28 + dy * 0.96;
+    if (Math.abs(across) < 0.11 && Math.abs(along) < 0.72) return along > 0.5 ? "#c0504d" : along < -0.55 ? "#f59e0b" : "#ece9e2";
+    if (Math.hypot(dx, dy) > 0.78) return null;
+    if (dy > 0.28) return dy > 0.42 && dy < 0.54 && Math.round(dx * 12) % 3 === 0 ? "#f5f5f4" : "#8b2f3c";
+    return Math.sin(dx * 6 + 1) + Math.sin(dy * 7) > 0.5 ? "#3f8f4f" : "#27508f";
+  },
+  // ÑuSat 19-22: estrella naranja de cuatro puntas
+  (dx, dy) => {
+    if (Math.sqrt(Math.abs(dx)) + Math.sqrt(Math.abs(dy)) < 0.84) return "#e07b39";
+    if (Math.hypot(dx, dy) > 0.8) return null;
+    return hash(Math.round(dx * 13) * 7 + Math.round(dy * 13) * 31) > 0.9 ? "#e7e5e4" : dx < 0 ? "#1f3f8f" : "#182a5c";
+  },
+  // ÑuSat 23-27: pentágono con el globo abajo
+  (dx, dy) => {
+    const globe = Math.hypot(dx, dy - 0.6);
+    if (globe < 0.42) return Math.abs(globe - 0.25) < 0.05 ? "#a9b4c4" : "#0d1120";
+    if (globe < 0.52) return "#3b78b8";
+    return Math.abs(dy + 0.12) < 0.06 && Math.abs(dx) < 0.45 && Math.round(dx * 12) % 3 === 0 ? "#f5f5f4" : null;
+  },
+  // ÑuSat 28-31: tres franjas y el globo cuadriculado
+  (dx, dy) => {
+    const globe = Math.hypot(dx, dy - 0.75);
+    if (globe < 0.68 && dy < 0.75) return Math.abs(globe - 0.62) < 0.06 || Math.abs(dx) < 0.05 || Math.abs(dy - 0.45) < 0.05 ? "#a9b4c4" : "#141a2e";
+    if (Math.hypot(dx, dy) > 0.8) return null;
+    if ([[-0.45, -0.1], [0.02, -0.25], [0.48, -0.2]].some(([x, y]) => Math.abs(dx - x) < 0.12 && Math.abs(dy - y) < 0.16)) return "#ece9e2";
+    return dx < -0.25 ? "#1f5f8f" : dx < 0.25 ? "#2f8f7a" : "#4f9f4a";
+  },
+];
+
+function patches() {
+  const { r, step } = patchRow;
+  const cy = rowOf(patchRow.alt);
+  if (!visible(cy, r)) return;
+  PATCHES.forEach((paint, i) => {
+    const cx = Math.round(patchRow.x + i * step);
+    const pentagon = i === 3;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        // qué tan cerca del borde, de 0 a 1
+        const d = pentagon
+          ? Math.max(...[0, 1, 2, 3, 4].map((k) => Math.sin(((k * 2 + 1) * Math.PI) / 5) * dx - Math.cos(((k * 2 + 1) * Math.PI) / 5) * dy)) / (r * 0.84)
+          : Math.hypot(dx, dy) / (r + 0.3);
+        if (d > 1) continue;
+        const edge = d > 1 - 1.1 / r;
+        const trim = pentagon && d > 0.72 && d < 0.84 ? (dy > r * 0.5 ? "#d6c94a" : dx < 0 ? "#b5404a" : "#d9803f") : null;
+        px(cx + dx, cy + dy, edge ? "#46507a" : (trim ?? paint(dx / r, dy / r) ?? "#141a2e"));
+      }
     }
-    skyPx(x, y, color);
-  }
-  if (hole) drawHole(hole);
-  swallowed();
-  constellation();
-  if (blast) {
-    // Onda de choque de la supernova. Va en el cielo grande, así los pinos y el suelo la tapan.
-    const t = (performance.now() - blast.start) / 1000;
-    const [bx, by] = blast.at;
-    // destello del núcleo, que se apaga
-    // color sólido que se achica: con transparencia sobre el cielo oscuro se veía gris
-    const core = Math.max(0, Math.round(8 - t * 8));
-    for (let dy = -core; dy <= core; dy++) {
-      const w = Math.round(Math.sqrt(core * core - dy * dy));
-      skyPx(bx - w, by + dy, t < 0.5 ? "#ffffff" : "#e0f2fe", w * 2 + 1);
-    }
-    // anillo de choque desparejo: con huecos y corrido un pixel acá y allá, no un círculo de compás
-    const radius = t * 22;
-    const steps = Math.round(radius * 7) + 8;
-    for (let i = 0; i < steps; i++) {
-      if (hash(i * 7 + 3) < 0.2) continue;
-      const a = (i / steps) * Math.PI * 2;
-      const d = radius + Math.round(hash(i * 13) * 2) - 1;
-      skyPx(Math.round(bx + Math.cos(a) * d), Math.round(by + Math.sin(a) * d), t < 1 ? "#e0f2fe" : "#7dd3fc");
-      if (hash(i * 5 + 1) < 0.5) skyPx(Math.round(bx + Math.cos(a) * (d - 2)), Math.round(by + Math.sin(a) * (d - 2)), "#7dd3fc");
-    }
-    // restos de la estrella que salen despedidos, cada uno a su velocidad
-    for (let i = 0; i < 18; i++) {
-      const a = hash(i * 11 + 5) * Math.PI * 2;
-      const d = t * (10 + hash(i * 3 + 7) * 22);
-      const [cos, sin] = [Math.cos(a), Math.sin(a)];
-      skyPx(Math.round(bx + cos * d), Math.round(by + sin * d), i % 3 ? "#fdba74" : "#fef9c3");
-      skyPx(Math.round(bx + cos * (d - 1.5)), Math.round(by + sin * (d - 1.5)), "#c2410c");
-    }
-  }
-  if (!meteor) return;
-  // cabeza clara y estela que se apaga hacia atrás
-  ["#e7e5e4", "#a8a29e", "#78716c", "#57534e", "#3f3f46"].forEach((color, i) => {
-    skyCtx.fillStyle = color;
-    skyCtx.fillRect(meteor.x + i * 2, meteor.y - i, 2, 1);
   });
 }
 
-// Fase del loop en el fastfetch: parece un dato fijo, pero cuenta lo que pasa en el cielo.
-const phase = document.querySelector(".phase");
-const PHASES = [
-  [0.08, "dawn"],
-  [0.3, "yellow dwarf"],
-  [0.45, "burning steady"],
-  [0.6, "swelling"],
-  [HOLE_FROM, "red giant"],
-  [SWALLOW[0], "a shadow appears"],
-  [SWALLOW[1], "a planet is falling"],
-  [1.01, "unstable"],
+// Un planeta hecho de plaqueta: pistas de cobre, chips y leds que titilan mientras gira.
+function boardAt(u, v) {
+  const [cu, cv] = [Math.floor(u / 12), Math.floor(v / 10)];
+  const [iu, iv] = [u - cu * 12, v - cv * 10];
+  // la vuelta completa mide 12 celdas
+  const seed = hash((((cu % 12) + 12) % 12) * 17 + cv * 5 + 3);
+  if (seed > 0.62 && iu > 1 && iu < 10 && iv > 1 && iv < 8) {
+    if (iv === 2 || iv === 7) return iu % 2 ? "#cbd5d1" : null;
+    return iu === 3 && iv === 4 ? "#6b7280" : "#17181c";
+  }
+  if (seed < 0.2 && iu > 3 && iu < 7 && iv > 3 && iv < 6) {
+    const on = still || Math.floor(frame / 6 + seed * 50) % 4 === 0;
+    return on ? (seed < 0.1 ? "#f87171" : "#fde047") : "#5b2a1c";
+  }
+  if (iv === 0 || (iu === 0 && seed > 0.35)) return "#c98f3c";
+  return iu === 6 && iv === 1 ? "#ecd39a" : null;
+}
+
+function board() {
+  const { x: cx, alt } = spots[BOARD];
+  const cy = rowOf(alt);
+  const r = Math.round(clamp(W * 0.13, 26, 42));
+  if (!visible(cy, r + 20)) return;
+  const spin = still ? 0 : frame * 0.4;
+  const greens = ["#04160f", "#082a1b", "#0d4029", "#14583a", "#22784f"];
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const d2 = (dx * dx + dy * dy) / ((r + 0.4) * (r + 0.4));
+      if (d2 > 1) continue;
+      const light = (-0.55 * dx - 0.5 * dy) / r + 0.65 * Math.sqrt(1 - d2);
+      const [x, y] = [cx + dx, cy + dy];
+      // de la esfera a la plaqueta: longitud y latitud, con 144 pixels por vuelta
+      const lat = Math.asin(clamp(dy / (r + 0.4), -1, 1));
+      const lon = Math.asin(clamp(dx / Math.max(1, (r + 0.4) * Math.cos(lat)), -1, 1));
+      const part = boardAt(Math.floor((lon * 144) / (2 * Math.PI) + spin), Math.floor((lat * 144) / (2 * Math.PI)));
+      const shade = clamp(light, 0, 0.999) * 4 + bayer(x, y) * 0.9;
+      px(x, y, part && light > 0.12 + bayer(x, y) * 0.2 ? part : greens[Math.min(4, Math.floor(shade))]);
+    }
+  }
+  sensor(cx, cy, r);
+}
+
+// Un sensor en órbita que le manda datos al planeta.
+function sensor(cx, cy, r) {
+  const turn = still ? 5.4 : 4.1 + 1.2 * Math.sin(frame / 60);
+  const [x, y] = [cx + Math.round(Math.cos(turn) * r * 1.55), cy + Math.round(Math.sin(turn) * r * 1.35)];
+  px(x - 5, y - 3, "#1d4f8f", 11, 7);
+  px(x - 5, y - 3, "#4d86c6", 11);
+  px(x - 3, y - 1, "#17181c", 4, 3);
+  px(x + 3, y - 1, still || frame % 12 < 4 ? "#bef264" : "#3f6212", 2, 2);
+  px(x + 5, y - 8, "#cbd5d1", 1, 5);
+  for (let i = 0; i < 4; i++) px(x - 4 + i * 3, y + 4, "#c98f3c", 1, 2);
+  // paquetes que viajan
+  for (let i = 0; i < 3; i++) {
+    const t = still ? (i + 1) / 4 : (frame / 26 + i / 3) % 1;
+    px(Math.round(x + (cx - x) * t * 0.36), Math.round(y + 6 + (cy - y - 6) * t * 0.36), "#fdba74", 2, 2);
+  }
+}
+
+// El sol se vuelve gigante roja a lo largo del ciclo; al final colapsa a un punto y explota.
+const SUN_RAMPS = [
+  [0.4, ["#d97706", "#f59e0b", "#fbbf24", "#fde047", "#fef9c3"]],
+  [0.7, ["#c2410c", "#ea580c", "#f97316", "#fb923c", "#fed7aa"]],
+  [1.01, ["#7f1d1d", "#b91c1c", "#dc2626", "#ea580c", "#fb923c"]],
 ];
-// Cosas que pasan un momento (una estrella que muere, una fugaz) quedan escritas unos segundos, así
-// da tiempo a leerlas aunque el evento dure menos.
+
+function sunRadius(p) {
+  const base = Math.min(W * 0.17, H * 0.17);
+  const grown = base * (0.75 + p * (narrow.matches ? 0.7 : 1.35));
+  return Math.round(collapse ? grown * Math.max(0, 1 - (performance.now() - collapse) / 2000) : grown);
+}
+
+function sun(p) {
+  const { x: cx, alt } = spots[SUN];
+  const cy = rowOf(alt);
+  const r = sunRadius(p);
+  if (!visible(cy, r * 1.6)) return;
+  if (r < 2) return px(cx - 1, cy - 1, rand(2) ? "#ffffff" : "#e0f2fe", 3, 3);
+  glow(cx, cy, Math.round(r * 1.55), p < 0.7 ? "#7c2d12" : "#6b1420", 1.25);
+  const ramp = collapse ? ["#7dd3fc", "#bae6fd", "#e0f2fe", "#ffffff"] : SUN_RAMPS.find(([until]) => p < until)[1];
+  const t = still ? 0 : frame * 0.05;
+  for (let dy = -r; dy <= r; dy++) {
+    for (let dx = -r; dx <= r; dx++) {
+      const d2 = (dx * dx + dy * dy) / ((r + 0.4) * (r + 0.4));
+      if (d2 > 1) continue;
+      // la superficie hierve
+      const boil = Math.sin(dx * 0.31 + t) + Math.sin(dy * 0.37 - t * 0.7) + Math.sin((dx + dy) * 0.23 + t * 0.5);
+      const v = clamp(Math.sqrt(1 - d2) * 0.95 + boil * 0.09, 0, 0.99) * ramp.length + bayer(cx + dx, cy + dy) - 0.5;
+      px(cx + dx, cy + dy, ramp[clamp(Math.floor(v), 0, ramp.length - 1)]);
+    }
+  }
+  // protuberancias
+  for (let i = 0; i < 5; i++) {
+    const a = hash(i * 7 + Math.floor(frame / 60)) * Math.PI * 2;
+    const reach = 2 + Math.round(3 * Math.abs(Math.sin(frame / 12 + i)));
+    for (let k = 1; k <= reach; k++) px(Math.round(cx + Math.cos(a + k * 0.03) * (r + k)), Math.round(cy + Math.sin(a + k * 0.03) * (r + k)), ramp[1], 2, 2);
+  }
+}
+
+// Como Gargantua: sombra redonda, un anillo fino de luz doblada y el disco de canto, casi una línea.
+const HOT = ["#431407", "#7c2d12", "#c2410c", "#f97316", "#fdba74", "#fef9c3"];
+const holeRadius = () => Math.round(clamp(Math.min(W * 0.06, H * 0.09), 10, 18));
+
+function hole() {
+  const { x: cx, alt } = spots[HOLE];
+  const cy = rowOf(alt);
+  const r = holeRadius();
+  const reach = Math.round(r * 3.2);
+  if (!visible(cy, reach)) return;
+  const spin = still ? 0 : frame * 0.05;
+  const heatAt = (x, y, v) => {
+    const i = Math.floor(clamp(v, 0, 0.999) * HOT.length + bayer(x, y) - 0.5);
+    if (i >= 0) px(x, y, HOT[Math.min(i, HOT.length - 1)]);
+  };
+  const high = Math.round(r * 1.5);
+  for (let dy = -high; dy <= high; dy++) {
+    for (let dx = -reach; dx <= reach; dx++) {
+      const [x, y] = [cx + dx, cy + dy];
+      const d = Math.hypot(dx, dy) / r;
+      if (d < 1) px(x, y, "#000000");
+      // la luz de atrás, doblada: un poco más ancha arriba
+      const width = dy < 0 ? 0.42 : 0.24;
+      if (d >= 1 && d < 1 + width) heatAt(x, y, 1.05 - ((d - 1) / width) * 1.05);
+      // disco: fino, se afila hacia las puntas y pasa por delante de la sombra
+      const u = Math.abs(dx) / reach;
+      const thick = clamp(r * 0.17 * (1 - u) ** 0.7, 0.5, r * 0.16);
+      if (Math.abs(dy - 1) > thick) continue;
+      const clumps = 0.12 * Math.sin(dx * 0.45 - spin * 6) * u;
+      heatAt(x, y, 1.15 - u * 1.05 - (Math.abs(dy - 1) / thick) * 0.25 + clumps);
+    }
+  }
+}
+
+// Guiños a Outer Wilds: planetas chicos alrededor de las últimas paradas.
+// [parada, dibujo, [x, alto] en ancho, [x, alto] en angosto]: fracciones de la pantalla, el alto desde el centro de la parada.
+const PLANETS = [
+  [BOARD, hearth, [0.14, -0.25], [0.2, -0.22]],
+  [BOARD, deep, [0.44, 0.27], [0.82, -0.21]],
+  [HOLE, brittle, [0.16, -0.27], [0.2, -0.2]],
+  [HOLE, bramble, [0.44, 0.27], [0.8, -0.22]],
+];
+
+function planets(p) {
+  for (const [stop, paint, wide, tight] of PLANETS) {
+    const [x, up] = narrow.matches ? tight : wide;
+    // en pantallas bajas suben un poco, así no los tapa la barra
+    const floor = levels[stop] + ground + 9;
+    const cy = rowOf(Math.max(floor, spots[stop].alt + Math.round(up * H)));
+    if (visible(cy, 24)) paint(Math.round(x * W), cy, p);
+  }
+}
+
+// Luna en órbita. behind dice si le toca pasar por detrás.
+function moon(cx, cy, reach, speed, color, shade) {
+  const turn = still ? 5.6 : frame / speed;
+  const [x, y] = [cx + Math.round(Math.cos(turn) * reach), cy + Math.round(Math.sin(turn) * reach * 0.35)];
+  px(x - 1, y - 1, color, 3, 3);
+  px(x + 1, y, shade, 1, 2);
+  px(x, y + 1, shade);
+}
+const behind = (speed) => Math.sin(still ? 5.6 : frame / speed) < 0;
+
+// Lumbre: bosque, cráteres, un géiser y la luna.
+function hearth(cx, cy) {
+  const r = 9;
+  const luna = () => moon(cx, cy, 17, 38, "#a8a29e", "#57534e");
+  if (behind(38)) luna();
+  for (const [dx, h] of [[-6, 5], [0, 6], [5, 5]]) {
+    const y = cy - Math.round(Math.sqrt(r * r - dx * dx));
+    for (let i = 0; i < h; i++) px(cx + dx - (i >> 1), y - h + 1 + i, "#3f7a4a", 1 + (i >> 1) * 2);
+  }
+  const soil = ["#43342a", "#6b4f3a", "#a07a55", "#c79c6e"];
+  const forest = ["#0d1f17", "#1c3b28", "#2f5d3a", "#4d8050"];
+  const craters = [[-3, 1, 3], [4, -3, 2.3], [3, 5, 2.2]];
+  ball(cx, cy, r, forest, (dx, dy) => (craters.some(([x, y, s]) => Math.hypot(dx - x, dy - y) < s) ? soil : null));
+  const puff = still ? 5 : frame % 70;
+  if (puff < 14) for (let i = 0; i < Math.min(puff, 6); i++) px(cx + 9 + i, cy - 3 - (i >> 1), i % 2 ? "#cfe8ea" : "#8fb3b0");
+  if (!behind(38)) luna();
+}
+
+// Abismo del gigante: océano en bandas, con ciclones que giran con él.
+function deep(cx, cy) {
+  const r = 12;
+  const t = still ? 0 : frame * 0.12;
+  const sea = ["#04231f", "#0b4038", "#176356", "#2f8a72"];
+  const foam = ["#0b4038", "#2f8a72", "#6fbf9c", "#b8e6c8"];
+  ball(cx, cy, r, sea, (dx, dy) => {
+    const wide = Math.sqrt(Math.max(1, r * r - dy * dy));
+    const lon = Math.asin(clamp(dx / wide, -1, 1)) * r;
+    if (Math.sin(dy * 1.15 + Math.sin(lon * 0.35 + t * 0.4) * 0.9) > 0.72) return foam;
+    // tres ciclones por vuelta, cada uno en su latitud
+    const at = (((lon + t * 3) % 75) + 75) % 75;
+    const k = Math.floor(at / 25);
+    const far = Math.hypot(at - k * 25 - 12, (dy - [-4, 5, 1][k]) * 1.5);
+    return far < 3.6 && far > 1.2 ? foam : null;
+  });
+}
+
+// El del agujero negro adentro: la corteza se cae de a pedazos y cada vez se ve más.
+function brittle(cx, cy, p) {
+  const r = 10;
+  const lantern = () => moon(cx, cy, 18, 30, "#f97316", "#7f1d1d");
+  if (behind(30)) lantern();
+  const crust = ["#1c1a2b", "#38364f", "#5d5f7e", "#8f97b3"];
+  ball(cx, cy, r, crust, (dx, dy) => {
+    const core = Math.hypot(dx - 2, dy - 1);
+    const open = 4.2 + p * 3;
+    if (core < 2.6) return ["#000000"];
+    if (core < 3.7) return ["#c4b5fd"];
+    if (core < open + 1.2 * Math.sin(Math.atan2(dy - 1, dx - 2) * 5)) return ["#120e1f"];
+    return Math.abs(Math.sin(dx * 0.7 + Math.sin(dy * 0.9) * 1.6)) < 0.13 ? ["#120e1f"] : null;
+  });
+  // pedazos que se desprenden y caen al centro
+  for (let i = 0; i < 4; i++) {
+    const t = still ? i / 4 : (frame / 80 + i / 4) % 1;
+    const a = i * 1.7 + 0.4 + t;
+    const d = 14 * (1 - t);
+    if (d > 3) px(cx + 2 + Math.round(Math.cos(a) * d), cy + 1 + Math.round(Math.sin(a) * d), i % 2 ? "#8f97b3" : "#5d5f7e", 2, 1 + (i & 1));
+  }
+  if (!behind(30)) lantern();
+}
+
+// Espino oscuro: hielo partido, ramas con espinas y una luz en la niebla que conviene no seguir.
+const VINES = Array.from({ length: 9 }, (_, i) => {
+  const out = [];
+  let a = (i / 9) * Math.PI * 2 + hash(i + 40) * 0.5;
+  let [x, y] = [0, 0];
+  const bend = (hash(i * 3 + 7) - 0.5) * 0.26;
+  const length = 13 + Math.floor(hash(i * 5 + 2) * 6);
+  for (let k = 0; k < length; k++) {
+    x += Math.cos(a);
+    y += Math.sin(a);
+    a += bend;
+    out.push([Math.round(x), Math.round(y), k > 9 ? "#5f6b62" : "#3d4740"]);
+    if (k > 5 && k % 3 === 0) out.push([Math.round(x - Math.sin(a) * 1.5), Math.round(y + Math.cos(a) * 1.5), "#7d8a7c"]);
+  }
+  return out;
+});
+
+function bramble(cx, cy) {
+  const ice = ["#1b2a30", "#3f5a63", "#7fa0a6", "#c5dcdc"];
+  ball(cx, cy, 8, ice, (dx, dy) => {
+    const d = Math.hypot(dx, dy);
+    if (d < 3.2) return ["#e8e4c4"];
+    return d < 5 + Math.sin(Math.atan2(dy, dx) * 4) ? ["#8d9a86"] : null;
+  });
+  for (const vine of VINES) for (const [dx, dy, color] of vine) if (Math.hypot(dx, dy) > 3) px(cx + dx, cy + dy, color);
+  if (still || frame % 50 < 36) px(cx - 1, cy, "#ffffff", 2, 2);
+}
+
+// Gemelos ceniza: dan vueltas al sol y la arena pasa de uno al otro durante el loop.
+function twins(p, front) {
+  const { x, alt } = spots[SUN];
+  const turn = still ? 0.45 : frame / 45;
+  if (Math.sin(turn) > 0 !== front || collapse) return;
+  const reach = W * (narrow.matches ? 0.34 : 0.17);
+  // al final, en pantallas anchas, el sol se los traga
+  if (sunRadius(p) > reach) return;
+  const cx = x + Math.round(Math.cos(turn) * reach);
+  const cy = rowOf(alt) + Math.round(Math.sin(turn) * reach * 0.3);
+  if (!visible(cy, 20)) return;
+  const sand = ["#6b4a1f", "#a87a35", "#d9ab57", "#f3d58e"];
+  const rock = ["#3b1410", "#6b2a1c", "#9c4a2c", "#c46f45"];
+  const [ax, bx, y] = [cx - 9, cx + 9, cy];
+  for (let i = ax; i <= bx; i++) {
+    const sag = Math.round(Math.sin(((i - ax) / (bx - ax)) * Math.PI) * 2);
+    px(i, y - sag, (i - frame) & 3 ? "#d9ab57" : "#f3d58e", 1, 2);
+  }
+  ball(ax, y, Math.round(6 - p * 2), sand, () => null);
+  // el cañón del otro se va llenando
+  ball(bx, y, 5, rock, (dx, dy) => (Math.abs(dy - Math.sin(dx)) < 1 ? (p > 0.5 ? sand : ["#1f0a08"]) : dy > 5 - p * 6 ? sand : null));
+}
+
+function scene() {
+  const y = rowOf(ground) - GROUND;
+  if (!visible(y + 26, 60)) return;
+  px(0, y + GROUND + 1, "#1e1a1d", W, 2);
+  px(0, y + GROUND + 3, "#161316", W, ground);
+  ctx.setTransform(1, 0, 0, 1, sceneX, y);
+  for (const [x, dy, color] of embers) px(x, GROUND + dy, color);
+  computer();
+  fire();
+  traveler();
+  for (const n of notes) sprite(NOTE, { x: n.life > 20 ? "#e7e5e4" : n.life > 10 ? "#a8a29e" : "#57534e" }, n.x, n.y);
+  marshmallow();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+// La primera compu: instala Debian 3 con los CDs que llegaron por correo y termina en Arch, que es lo de hoy.
+const SWIRL = ["..xxx..", ".x...x.", "x..xx.x", "x.x...x", "x.x..x.", "x..xx..", ".x.....", "..x...."];
+const ARCH = [
+  "......x......",
+  ".....xxx.....",
+  ".....xxx.....",
+  "....xxxxx....",
+  "....xxxxx....",
+  "...xxxxxxx...",
+  "...xxx.xxx...",
+  "..xxx...xxx..",
+  "..xxx...xxx..",
+  ".xxxx...xxxx.",
+  ".xx.......xx.",
+  "x...........x",
+];
+// Cuándo termina cada pantalla, en pasos de 200 ms: 6 s instalando, 2 s de Debian y 22 s de Arch.
+const [INSTALLED, UPGRADED, REBOOT] = [30, 40, 150];
+
+function computer() {
+  const [x, y] = [82, GROUND];
+  // gabinete acostado y monitor encima
+  px(x, y - 8, "#b8ab8c", 30, 8);
+  px(x, y - 8, "#d8ccae", 30, 1);
+  px(x, y - 1, "#7d735e", 30);
+  px(x + 17, y - 6, "#8f8468", 11, 2);
+  px(x + 17, y - 3, "#8f8468", 7);
+  px(x + 3, y - 5, frame % 7 < 3 ? "#bef264" : "#4d7c0f", 1, 1);
+  px(x + 5, y - 5, "#f59e0b");
+  px(x + 9, y - 10, "#7d735e", 12, 2);
+  px(x + 2, y - 32, "#cbbf9f", 26, 22);
+  px(x + 2, y - 32, "#e2d7ba", 26, 1);
+  px(x + 26, y - 31, "#998d72", 2, 21);
+  px(x + 4, y - 30, "#3f3a30", 21, 17);
+  // el lado que mira al fuego se entibia
+  px(x + 2, y - 31, rand(3) ? "#e0a468" : "#d6924f", 1, 21);
+  px(x, y - 7, rand(3) ? "#d29a62" : "#c4854a", 1, 6);
+  const step = still ? UPGRADED : Math.floor(frame / 2) % REBOOT;
+  if (step < INSTALLED) {
+    px(x + 5, y - 29, "#1e3a8a", 19, 15);
+    px(x + 6, y - 26, "#c9c5bd", 17, 9);
+    write("DEB", x + 9, y - 25, "#1f2937");
+    px(x + 8, y - 19, "#8a867e", 13);
+    px(x + 8, y - 19, "#b91c1c", Math.round((step / INSTALLED) * 13));
+  } else {
+    px(x + 5, y - 29, "#0c0a09", 19, 15);
+    if (step < UPGRADED) sprite(SWIRL, { x: "#e11d48" }, x + 11, y - 26);
+    else sprite(ARCH, { x: "#1793d1" }, x + 8, y - 28);
+  }
+  // CDs apilados y uno apoyado
+  for (let i = 0; i < 4; i++) px(x + 33, y - 1 - i, i % 2 ? "#e7e5e4" : "#8f9aa3", 7);
+  px(x + 35, y - 5, "#e11d48", 3);
+}
+
+// Brasas bajo los leños y el resplandor que tiran sobre el suelo, más cerca más seguido.
+// Se sortean cada 300 ms y no en cada cuadro, si no titilan demasiado rápido.
+function kindle() {
+  const out = [];
+  for (let x = 30; x < 90; x++) {
+    const d = Math.abs(x - 59);
+    if (still ? d < 20 && x % 3 === 0 : rand(2) === 0 && rand(30) > d) out.push([x, 0, rand(2) ? "#7c2d12" : "#9a3412"]);
+    if (still ? d < 9 && x % 3 === 1 : rand(3) === 0 && rand(18) > d) out.push([x, 1, "#5b210c"]);
+  }
+  for (let x = 50; x < 68; x++) out.push([x, 0, rand(5) ? "#7c2d12" : "#c2410c"]);
+  return out;
+}
+let embers = kindle();
+
+// Caída: el agujero crece hasta tapar todo y se vuelve a abrir sobre la fogata.
+const FALL_MS = 1500;
+const WAKE_MS = 1400;
+
+function iris() {
+  if (!falling) return;
+  const t = performance.now() - falling.start;
+  const far = Math.hypot(W, H);
+  if (!falling.landed) {
+    const { x, alt } = spots[HOLE];
+    const cy = clamp(rowOf(alt), 0, H);
+    const r = holeRadius() + far * clamp(t / FALL_MS, 0, 1) ** 3;
+    for (let y = 0; y < H; y++) {
+      const half2 = r * r - (y - cy) ** 2;
+      if (half2 <= 0) continue;
+      const half = Math.round(Math.sqrt(half2));
+      px(x - half - 2, y, "#f97316", half * 2 + 5);
+      px(x - half, y, "#000000", half * 2 + 1);
+    }
+    return;
+  }
+  const cx = sceneX + FIRE_X + 5;
+  const cy = rowOf(ground + 10);
+  const r = far * clamp((t - FALL_MS) / WAKE_MS, 0, 1) ** 2;
+  for (let y = 0; y < H; y++) {
+    const half2 = r * r - (y - cy) ** 2;
+    const half = half2 > 0 ? Math.round(Math.sqrt(half2)) : 0;
+    if (!half) px(0, y, "#000000", W);
+    else {
+      px(0, y, "#000000", Math.max(0, cx - half));
+      px(cx + half, y, "#000000", W);
+    }
+  }
+}
+
+function draw() {
+  const p = progress();
+  readout(p);
+  sky(p);
+  stars();
+  constellation();
+  pass();
+  airglow();
+  planets(p);
+  hole();
+  twins(p, false);
+  sun(p);
+  twins(p, true);
+  board();
+  tree();
+  satellite();
+  patches();
+  clouds();
+  plume();
+  const y = rowOf(landTop);
+  if (y < H) ctx.drawImage(land, 0, y);
+  phones();
+  ninja();
+  scene();
+  iris();
+}
+
+// Statusline: lugar, altura, fase del sol y cuenta regresiva.
+const phase = document.querySelector(".phase");
+const place = document.querySelector(".place");
+const altitude = document.querySelector(".altitude");
+const countdown = document.querySelector(".countdown");
+const PHASES = [
+  [0.08, "dawn", "amanecer"],
+  [0.3, "yellow dwarf", "enana amarilla"],
+  [0.45, "burning steady", "ardiendo parejo"],
+  [0.7, "swelling", "creciendo"],
+  [0.93, "red giant", "gigante roja"],
+  [1.01, "unstable", "inestable"],
+];
+// Lo que dura un momento (una estrella fugaz) queda escrito unos segundos, así da tiempo a leerlo.
 let moment = null;
 // Después de una supernova el loop arranca de nuevo: el primer tramo no es "dawn" sino un comienzo.
 let reborn = false;
+const meters = stops.map((stop) => Number(stop.dataset.meters));
+const LIGHT_YEAR = 9.46e15;
+const format = (lang) => new Intl.NumberFormat(lang, { maximumSignificantDigits: 3 });
+const formats = { en: format("en"), es: format("es-AR") };
+
+function distance(m) {
+  const count = tr(formats.en, formats.es);
+  if (m < 1000) return `${Math.round(m)} m`;
+  if (m < 1e9) return `${count.format(m / 1000)} km`;
+  if (m < LIGHT_YEAR) return `${count.format(m / 1e9)} ${tr("million km", "millones de km")}`;
+  return `${count.format(m / LIGHT_YEAR)} ${tr("light years", "años luz")}`;
+}
+
+const put = (el, text) => el.textContent !== text && (el.textContent = text);
+
+function readout(p) {
+  if (moment && performance.now() > moment.until) moment = null;
+  let text = tr(...PHASES.find(([until]) => p < until).slice(1));
+  if (reborn && p < 0.08) text = tr("a new beginning", "un nuevo comienzo");
+  if (charring > 0) text = tr("something is burning", "algo se quema");
+  if (moment) text = moment.text;
+  if (collapse) text = tr("collapsing", "colapsando");
+  put(phase, text);
+  const left = Math.ceil(((1 - p) * LOOP_MS) / 1000);
+  put(countdown, `T-${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`);
+  // entre paradas la altura crece por potencias: del suelo al agujero negro hay 20 órdenes de magnitud
+  const next = levels.findIndex((level) => level > height);
+  if (next === 0) return;
+  const i = next === -1 ? levels.length - 1 : next - 1;
+  const along = next === -1 ? 0 : (height - levels[i]) / (levels[next] - levels[i]);
+  put(altitude, distance(next === -1 ? meters[i] : meters[i] * (meters[next] / meters[i]) ** along));
+  const { name, es } = stops[along > 0.5 ? next : i].dataset;
+  put(place, tr(name, es));
+}
+// Cuánto hay que subir para que cada parada quede centrada.
+let levels = [0];
 
 // El loop es de quien visita, no de la pestaña: se guarda en el navegador y al volver sigue donde
-// estaba, con el tiempo que pasó afuera. Si afuera terminó uno o más loops, arranca uno nuevo.
-// "learned" cuenta las supernovas que vio: cada una deja una estrella fija en su cielo.
+// estaba, con el tiempo que pasó afuera. "learned" cuenta los loops terminados.
 const SAVE = "campfire-loop";
 let learned = 0;
 
@@ -752,37 +1366,7 @@ function save() {
   }
 }
 
-if (!still) load();
-
-function remember(text) {
-  moment = { text, until: performance.now() + 4000 };
-}
-
-function readout() {
-  const p = progress();
-  if (moment && performance.now() > moment.until) moment = null;
-  let text = PHASES.find(([until]) => p < until)[1];
-  if (reborn && p < 0.08) text = "a new beginning";
-  if (charring > 0) text = "something is burning";
-  if (moment) text = moment.text;
-  if (collapse) text = "collapsing";
-  if (blast) text = "supernova";
-  if (phase.textContent !== text) phase.textContent = text;
-}
-
-function draw() {
-  readout();
-  starfield();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.setTransform(1, 0, 0, 1, 0, SKY);
-  sky();
-  land();
-  fire();
-  traveler();
-  musicNotes();
-  marshmallow();
-}
+load();
 
 const drift = (list) => list.splice(0, list.length, ...list.filter((s) => s.life > 0));
 
@@ -791,13 +1375,11 @@ function tick() {
   if (frame % 50 === 0) save();
   if (frame % 3 === 0) embers = kindle();
   if (frame % 2 === 0) {
-    const top = stoked ? 5 : 3;
-    flames.forEach((h, i) => (flames[i] = Math.min(FIRE_HEIGHTS[i] + top, Math.max(FIRE_HEIGHTS[i], h + rand(3) - 1))));
+    const reach = stoked ? 5 : 3;
+    flames.forEach((h, i) => (flames[i] = Math.min(FIRE_HEIGHTS[i] + reach, Math.max(FIRE_HEIGHTS[i], h + rand(3) - 1))));
   }
-  // cada tanto una ráfaga de viento de 3 s hacia un lado
-  if (!gust && rand(300) === 0) gust = 30;
-  if (gust && gust-- === 30) wind = rand(2) ? 1 : -1;
-  if (!gust) wind = 0;
+  // Cada golpe empuja la llama de una; después baja sola de a 1px.
+  if (beat > 0.2) flames.forEach((h, i) => (flames[i] = Math.max(h, FIRE_HEIGHTS[i] + 2 + Math.round(beat * 5))));
   if (rand(stoked ? 2 : 3) === 0) sparks.push({ x: FIRE_X + 2 + rand(6), y: 37, life: 8 + rand(10) });
   for (const s of sparks) {
     s.y -= 1 + rand(2);
@@ -805,14 +1387,7 @@ function tick() {
     s.life -= 1;
   }
   drift(sparks);
-  if (rand(5) === 0) smoke.push({ x: FIRE_X + 3 + rand(4), y: 35, life: 30 });
-  for (const s of smoke) {
-    s.y -= rand(2);
-    s.x += (rand(4) === 0 ? 1 : rand(6) === 0 ? -1 : 0) + (wind && rand(2) ? wind : 0);
-    s.life -= 1;
-  }
-  drift(smoke);
-  if (document.querySelector(".player") && rand(25) === 0) notes.push({ x: 18 + rand(10), y: 16, life: 30 });
+  if (document.querySelector(".player .playing") && rand(25) === 0) notes.push({ x: 18 + rand(10), y: 16, life: 30 });
   for (const n of notes) {
     if (n.life % 2) n.y -= 1;
     if (rand(5) === 0) n.x += rand(3) - 1;
@@ -824,70 +1399,101 @@ function tick() {
   if (toast < TOAST.length - 1 && ++heat % 20 === 0 && ++toast === TOAST.length - 1) charring = 30;
   if (charring > 0 && --charring === 0) toast = 0;
 
-  // de vez en cuando explota una estrella lejana
-  if (!nova && rand(400) === 0) {
-    nova = { x: 8 + rand(80), y: 4 + rand(16 + SKY) - SKY, t: 0 };
-    remember("a distant star dies");
-  }
-  if (nova && ++nova.t > 22) nova = null;
-
-  // estrella fugaz cada 4 o 5 minutos: entra por arriba a la derecha y baja hacia la izquierda
-  if (!meteor && rand(2700) === 0) {
-    meteor = { x: 40 + rand(skyCanvas.width - 40), y: rand(20), life: 14 };
-    remember("make a wish");
+  // estrella fugaz cada minuto y medio, más o menos
+  if (!meteor && rand(900) === 0) {
+    meteor = { x: W * 0.4 + rand(W * 0.6), y: rand(H * 0.3), life: 18 };
+    moment = { text: tr("make a wish", "pedí un deseo"), until: performance.now() + 4000 };
   }
   if (meteor) {
     meteor.x -= 4;
     meteor.y += 2;
     if (--meteor.life === 0) meteor = null;
   }
+  draw();
+  beat = 0;
+}
 
-  for (const f of fireflies) {
-    if (frame % 3) continue;
-    f.x = Math.max(f.home[0] - 6, Math.min(f.home[0] + 6, f.x + rand(3) - 1));
-    f.y = Math.max(f.home[1] - 4, Math.min(f.home[1] + 4, f.y + rand(3) - 1));
-  }
+// Pixels parejos: cada pixel del dibujo mide una cantidad entera de pixels físicos.
+function layout() {
+  const dpr = devicePixelRatio;
+  const [vw, vh] = [innerWidth, climbBox.clientHeight];
+  const size = narrow.matches ? vw / 130 : Math.min(vw / 300, vh / 165);
+  SCALE = Math.max(1, Math.floor(size * dpr)) / dpr;
+  W = canvas.width = Math.ceil(vw / SCALE);
+  // una fila de más, para correr el canvas entre pixel y pixel
+  H = canvas.height = Math.ceil(vh / SCALE) + 1;
+  canvas.style.width = `${W * SCALE}px`;
+  canvas.style.top = `${vh - H * SCALE}px`;
+  skyImage = ctx.createImageData(W, H);
 
+  const climbed = -climbBox.scrollTop;
+  const range = climbBox.scrollHeight - vh;
+  top = Math.max(1, range / SCALE);
+  const altOf = (y) => (vh - y + climbed) / SCALE;
+  spots = stops.map((stop) => {
+    const box = stop.querySelector(".view").getBoundingClientRect();
+    return { x: Math.round((box.left + box.width / 2) / SCALE), alt: Math.round(altOf(box.top + box.height / 2)) };
+  });
+  const row = patchBox.getBoundingClientRect();
+  const step = row.width / 5 / SCALE;
+  patchRow = { x: row.left / SCALE + step / 2, alt: altOf(row.top + row.height / 2), step, r: Math.floor(step / 2) - 1 };
+  levels = stops.map((stop) => {
+    const box = stop.getBoundingClientRect();
+    return clamp((altOf(box.top + box.height / 2) * SCALE - vh / 2) / SCALE, 0, top);
+  });
+  quiet = [...climbBox.querySelectorAll(".text")].map((el) => {
+    const box = el.getBoundingClientRect();
+    const y = (value) => H - altOf(value);
+    return { x0: box.left / SCALE, x1: box.right / SCALE, y0: y(box.top) - 3, y1: y(box.bottom) + 3 };
+  });
+
+  const nav = document.querySelector(".links").getBoundingClientRect();
+  menu = { x0: nav.left / SCALE - 2, x1: nav.right / SCALE + 2, y1: nav.bottom / SCALE + 4 };
+
+  passY = Math.round((menu.y1 + quiet[FIRE].y0) / 2) + 2;
+
+  ground = Math.round(document.querySelector(".bar").offsetHeight / SCALE) + 7;
+  // en angosto se centra todo: viajero, fogata, compu y CDs
+  sceneX = Math.round(spots[FIRE].x - (narrow.matches ? 71 : 52));
+  Object.assign(button.style, {
+    left: `${(sceneX + 18) * SCALE}px`,
+    top: `${stops[0].offsetTop + stops[0].offsetHeight - (ground + 34) * SCALE}px`,
+    width: `${52 * SCALE}px`,
+    height: `${38 * SCALE}px`,
+  });
+  buildLand();
+  follow();
+}
+
+// El canvas acompaña al scroll: salta de a un pixel del dibujo y el resto lo corre el CSS.
+function follow() {
+  const climbed = Math.max(0, -climbBox.scrollTop);
+  height = Math.floor(climbed / SCALE);
+  canvas.style.transform = `translateY(${climbed - height * SCALE}px)`;
   draw();
 }
 
-// Pixels parejos: el canvas se muestra a un múltiplo entero de su tamaño en pixels físicos.
-// A 2,6x unos pixels salían de 2 y otros de 3, y las líneas finas se veían desparejas.
-function fit() {
-  const dpr = devicePixelRatio;
-  const scale = Math.max(1, Math.floor((logo.clientWidth * dpr) / canvas.width));
-  const k = scale / dpr;
-  canvas.style.width = `${canvas.width * k}px`;
-  // el cielo, alineado pixel a pixel con la escena
-  skyCanvas.style.width = `${skyCanvas.width * k}px`;
-  skyCanvas.style.left = `${canvas.offsetLeft - SPILL * k}px`;
-  skyCanvas.style.top = `${canvas.offsetTop - SPILL * k}px`;
-}
-new ResizeObserver(fit).observe(logo);
+let queued = false;
+climbBox.addEventListener("scroll", () => {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => {
+    queued = false;
+    follow();
+  });
+});
 
-// editor.js muestra el mensaje en la cmdline. En celular la cmdline queda lejos de la fogata, así que
-// el mensaje también reemplaza un rato la pista de abajo de la escena (solo visible en pantallas táctiles).
-const hint = document.querySelector(".hint");
-const hintText = hint.textContent;
-let hintTimer;
-
-function say(text) {
-  document.dispatchEvent(new CustomEvent("echo", { detail: text }));
-  hint.textContent = text;
-  clearTimeout(hintTimer);
-  // mismo tiempo de lectura que la cmdline de editor.js
-  hintTimer = setTimeout(() => (hint.textContent = hintText), Math.max(3000, 1500 + text.length * 60));
-}
-
+// editor.js muestra el mensaje en la cmdline.
+const say = (text) => document.dispatchEvent(new CustomEvent("echo", { detail: text }));
 const golden = (t) => t === 2 || t === 3;
 
 // Click: comerse el malvavisco. Sin animación no se tuesta solo: cada click tuesta un punto.
 button.addEventListener("click", () => {
-  if (charring > 0) return say("it's on fire! wait for a new one");
+  if (charring > 0) return say(tr("it's on fire! wait for a new one", "¡se prende fuego! esperá uno nuevo"));
   if (still) toast += 1;
   const perfect = golden(toast);
-  if (perfect) say("golden. short life, long loop, enjoy the marshmallow ::)");
-  else if (!still) say(toast < 2 ? "too raw, give it a few seconds" : "burnt. eat it when golden");
+  if (perfect) say(tr("golden. short life, long loop, enjoy the marshmallow ::)", "dorado. vida corta, loop largo, disfrutá el malvavisco ::)"));
+  else if (!still) say(toast < 2 ? tr("too raw, give it a few seconds", "muy crudo, dale unos segundos") : tr("burnt. eat it when golden", "quemado. comelo cuando esté dorado"));
   if (perfect || !still) {
     toast = 0;
     heat = 0;
@@ -903,99 +1509,86 @@ for (const [on, off] of [["pointerenter", "pointerleave"], ["focus", "blur"]]) {
   button.addEventListener(off, () => (stoked = false));
 }
 
-// Timber Hearth en el reproductor oficial de Spotify: el audio lo sirve Spotify, no este sitio.
-// Arranca con el primer click en la fogata o con ":play"; ":stop" lo cierra.
-const TRACK = "spotify:track:3BIf974vl0lIEo3EY1XvD1";
-let spotify = null;
+// player.js manda la fuerza de cada golpe de la música; queda el más fuerte hasta el próximo cuadro.
+document.addEventListener("beat", (event) => (beat = Math.max(beat, event.detail)));
 
-function music() {
-  if (document.querySelector(".player")) return;
-  const box = document.createElement("div");
-  box.className = "player";
-  // En desktop flota fijo; en celular queda en el flujo, justo debajo de la fogata.
-  document.querySelector(".fetch").after(box);
-  // play() antes de "ready" se pierde: el iframe todavía no cargó.
-  const mount = () =>
-    spotify.createController(box.appendChild(document.createElement("div")), { uri: TRACK, width: "100%", height: 80 }, (c) =>
-      c.addListener("ready", () => c.play()),
-    );
-  if (spotify) return mount();
-  window.onSpotifyIframeApiReady = (api) => {
-    spotify = api;
-    mount();
-  };
-  const script = document.createElement("script");
-  script.src = "https://open.spotify.com/embed/iframe-api/v1";
-  document.head.append(script);
-}
-document.addEventListener("music", music);
-button.addEventListener("click", music);
-
-// Solo anima si la escena está en pantalla y la pestaña visible: ahorra batería en celular.
-let onScreen = true;
-
-function unobserved() {
-  rockX = ROCK_SPOTS.filter((x) => x !== rockX)[rand(ROCK_SPOTS.length - 1)];
-  draw();
+// Todo vuelve a empezar junto al fuego, sin recargar: la música sigue. editor.js escucha "loop" para
+// devolver el cursor a su lugar.
+function wake(earned) {
+  collapse = null;
+  toast = 0;
+  heat = 0;
+  charring = 0;
+  meteor = null;
+  moment = null;
+  reborn = true;
+  if (earned) learned += 1;
+  sparks.length = 0;
+  notes.length = 0;
+  clock();
+  loopTime = 0;
+  save();
+  climbBox.scrollTo({ top: 0, behavior: "instant" });
+  follow();
+  document.dispatchEvent(new Event("loop"));
 }
 
-new IntersectionObserver(([entry]) => {
-  if (entry.isIntersecting && !onScreen) unobserved();
-  onScreen = entry.isIntersecting;
-}).observe(canvas);
-document.addEventListener("visibilitychange", () => (document.hidden ? save() : unobserved()));
-addEventListener("pagehide", save);
+const ending = () => collapse || falling || document.body.classList.contains("supernova");
 
-draw();
-if (!still) setInterval(() => onScreen && !document.hidden && tick(), 100);
-
-// Cada 22 minutos (de loop, con ":speed" pueden ser menos) el sol explota y todo vuelve a empezar, sin
-// recargar: la música sigue. ":supernova" lo adelanta. editor.js escucha "loop" para devolver el
-// cursor a su lugar. Solo la supernova que llega sola deja estrella: la de ":supernova" se adelantó.
-let earned = false;
-
-function supernova(natural) {
-  if (collapse || document.body.classList.contains("supernova")) return;
-  earned = natural;
-  // Primero el sol colapsa (2 s), queda un punto medio segundo y después el destello.
+// El sol colapsa (2 s), queda un punto medio segundo y después el destello. La supernova que llega
+// sola deja estrella; la de ":supernova" se adelantó.
+function supernova(earned) {
+  if (ending()) return;
   collapse = performance.now();
-  say("it ends. what you learned stays.");
-  setTimeout(explode, still ? 0 : 2500);
-}
-
-function explode() {
-  const [x, y] = sunAt(progress());
-  blast = { at: [x, Math.min(y, 44)], start: performance.now() };
-  // el blanco de la pantalla nace del sol: su lugar en la ventana, para el degradé del CSS
-  const rect = canvas.getBoundingClientRect();
-  const k = rect.width / canvas.width;
-  document.body.style.setProperty("--nova-x", `${rect.left + x * k}px`);
-  document.body.style.setProperty("--nova-y", `${rect.top + (blast.at[1] + SKY) * k}px`);
-  document.body.classList.add("supernova");
+  say(tr("it ends. what you learned stays.", "se termina. lo que aprendiste queda."));
   setTimeout(() => {
-    collapse = null;
-    toast = 0;
-    heat = 0;
-    charring = 0;
-    nova = null;
-    meteor = null;
-    blast = null;
-    moment = null;
-    reborn = true;
-    if (earned) learned += 1;
-    sparks.length = 0;
-    smoke.length = 0;
-    notes.length = 0;
-    clock();
-    loopTime = 0;
-    save();
-    draw();
-    document.body.classList.remove("supernova");
-    document.dispatchEvent(new Event("loop"));
-  }, 3000);
+    // el blanco nace del sol, o del borde de la pantalla más cercano a donde está
+    document.body.style.setProperty("--nova-x", `${spots[SUN].x * SCALE}px`);
+    document.body.style.setProperty("--nova-y", `${clamp(rowOf(spots[SUN].alt), 0, H) * SCALE}px`);
+    document.body.classList.add("supernova");
+    setTimeout(() => {
+      wake(earned);
+      document.body.classList.remove("supernova");
+    }, 3000);
+  }, still ? 0 : 2500);
 }
 document.addEventListener("supernova", () => supernova(false));
 if (!still) setInterval(() => progress() >= 1 && supernova(true), 1000);
+
+// Llegar arriba de todo también termina el loop, y también deja estrella.
+function fall() {
+  if (ending()) return;
+  if (still) return wake(true);
+  falling = { start: performance.now(), landed: false };
+  document.body.classList.add("falling");
+  const step = () => {
+    const t = performance.now() - falling.start;
+    if (t > FALL_MS && !falling.landed) {
+      falling.landed = true;
+      wake(true);
+      document.body.classList.remove("falling");
+    }
+    if (t > FALL_MS + WAKE_MS) falling = null;
+    draw();
+    if (falling) requestAnimationFrame(step);
+  };
+  step();
+}
+document.addEventListener("fall", fall);
+document.querySelector(".act.fall").addEventListener("click", fall);
+// Seguir subiendo con la rueda desde el tope también cae.
+let push = 0;
+climbBox.addEventListener(
+  "wheel",
+  (event) => {
+    if (event.deltaY >= 0 || height < Math.floor(top) - 1) return (push = 0);
+    push -= event.deltaY;
+    if (push < 600) return;
+    push = 0;
+    fall();
+  },
+  { passive: true },
+);
 
 // ":speed 10" desde editor.js: el loop corre más rápido; el fuego y lo demás siguen a su ritmo.
 document.addEventListener("speed", (event) => {
@@ -1003,3 +1596,13 @@ document.addEventListener("speed", (event) => {
   loopSpeed = event.detail;
   draw();
 });
+
+document.addEventListener("visibilitychange", () => (document.hidden ? save() : draw()));
+addEventListener("pagehide", save);
+// la letra cambia el alto de los textos: se mide de nuevo cuando carga
+document.fonts.ready.then(layout);
+new ResizeObserver(layout).observe(climbBox);
+// el español ocupa otro alto
+document.addEventListener("lang", layout);
+layout();
+if (!still) setInterval(() => !document.hidden && !falling && tick(), 100);
