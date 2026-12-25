@@ -1,7 +1,8 @@
-// Fila "github" del fetch: una barra por semana del último año.
-const BAR = 2;
+// Contribuciones de GitHub: una columna por semana del último año, como fuegos en fila. Cada cuadradito
+// es un escalón; cuanto más alta la semana, más clara la punta.
+const CELL = 2;
 const GAP = 1;
-const HEIGHT = 18;
+const COLORS = ["#7c2d12", "#c2410c", "#f97316", "#fbbf24", "#fef9c3"];
 
 const row = document.querySelector(".activity");
 const weeks = new Map();
@@ -18,14 +19,17 @@ if (total) {
   const canvas = row.querySelector("canvas");
   const first = Math.min(...weeks.keys());
   const max = Math.max(...weeks.values());
-  canvas.width = weeks.size * (BAR + GAP) - GAP;
-  canvas.height = HEIGHT;
+  const step = CELL + GAP;
+  canvas.width = weeks.size * step - GAP;
+  canvas.height = COLORS.length * step - GAP;
   const ctx = canvas.getContext("2d");
   for (const [week, count] of weeks) {
     // raíz cuadrada: una semana muy cargada no aplasta a las demás
-    const size = count ? Math.max(3, Math.round(Math.sqrt(count / max) * HEIGHT)) : 1;
-    ctx.fillStyle = count ? "#f97316" : "#57534e";
-    ctx.fillRect((week - first) * (BAR + GAP), HEIGHT - size, BAR, size);
+    const cells = Math.ceil(Math.sqrt(count / max) * COLORS.length);
+    for (let i = 0; i < Math.max(1, cells); i++) {
+      ctx.fillStyle = cells ? COLORS[i] : "#3a3438";
+      ctx.fillRect((week - first) * step, canvas.height - CELL - i * step, CELL, CELL);
+    }
   }
   const describe = () => {
     const es = document.documentElement.lang === "es";

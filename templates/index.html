@@ -15,8 +15,11 @@
     <meta property="og:url" content="https://gabox.dev/" />
     <meta property="og:title" content="gabox" />
     <meta property="og:description" content="Gabriel Acosta (gabox), software developer." />
-    <meta property="og:image" content="https://gabox.dev/gabox.jpg" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image" content="https://gabox.dev/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Gabriel Acosta. An astronaut toasting a marshmallow by a campfire, in pixel art" />
+    <meta name="twitter:card" content="summary_large_image" />
     <script>
       // Antes de pintar: lo que eligió quien visita o, si no eligió, el primer idioma del sistema.
       try {
@@ -96,20 +99,20 @@
         <div class="view"></div>
       </section>
 
-      <section class="stop" data-name="circuit planet" data-es="plaqueta" data-meters="6e10">
+      <section class="stop" data-name="the sun" data-es="el sol" data-meters="1.5e11">
+        <div class="text">
+          <p class="line" lang="en">these days i'm a backend developer at <a href="https://invera.io" target="_blank">Invera</a></p>
+          <p class="line" lang="es">actualmente soy backend developer en <a href="https://invera.io" target="_blank">Invera</a></p>
+        </div>
+        <div class="view"></div>
+      </section>
+
+      <section class="stop" data-name="circuit planet" data-es="plaqueta" data-meters="5.9e12">
         <div class="text">
           <p class="line" lang="en">curiosity won't let me sleep</p>
           <p class="line" lang="es">la curiosidad no me deja dormir tranquilo</p>
           <p class="line" lang="en">compilers, embedded systems, black holes, theoretical physics</p>
           <p class="line" lang="es">compiladores, embebidos, agujeros negros, física teórica</p>
-        </div>
-        <div class="view"></div>
-      </section>
-
-      <section class="stop" data-name="the sun" data-es="el sol" data-meters="1.5e11">
-        <div class="text">
-          <p class="line" lang="en">these days i'm a backend developer at <a href="https://invera.io" target="_blank">Invera</a></p>
-          <p class="line" lang="es">actualmente soy backend developer en <a href="https://invera.io" target="_blank">Invera</a></p>
         </div>
         <div class="view"></div>
       </section>
@@ -129,7 +132,8 @@
         <span class="mode" aria-hidden="true">NOR</span>
         <span class="place">campfire</span>
         <span class="altitude">2 m</span>
-        {# Contribuciones por día, "fecha:cantidad". Se leen en cada build; sin red, activity.js saca la fila. #}
+        <span class="phase">dawn</span>
+        {# Contribuciones por día, "fecha:cantidad". Se leen en cada build; sin red, activity.js lo saca. #}
         {% set calendar = load_data(url="https://github.com/users/centaurialpha/contributions", format="plain", headers=["accept=text/html"], required=false) %}
         <span class="activity" data-days="
           {%- if calendar %}{% for cell in calendar | split(pat='data-date="') -%}
@@ -137,23 +141,25 @@
             {%- if parts | length > 1 %}{{ cell[:10] }}:{{ parts[0] | split(pat=">") | last }} {% endif -%}
           {%- endfor %}{% endif -%}
         "><a href="https://github.com/centaurialpha" target="_blank"><canvas aria-hidden="true"></canvas><span></span></a></span>
-        <span class="phase">dawn</span>
         <span class="countdown">T-22:00</span>
         <span class="pos" aria-hidden="true">All</span>
       </div>
       <p class="cmdline"><span class="cmd-hint"><span lang="en">try :help</span><span lang="es">probá :help</span></span><span class="msg" role="status"></span></p>
-      <aside class="player" aria-label="Music player" data-es-label="Reproductor de música">
-        <button type="button" aria-label="play" disabled></button>
-        <div class="wave">
-          <canvas aria-hidden="true"></canvas>
-          <input type="range" min="0" max="0" step="1" value="0" aria-label="seek" data-es-label="posición" disabled />
-        </div>
-        <p><span class="track"><span lang="en">no tape yet</span><span lang="es">sin casete</span></span><span class="clock">-:--</span></p>
-      </aside>
     </footer>
+    {# Flota abajo a la derecha. Escondido hasta que player.js tenga pista. #}
+    <aside class="player" aria-label="Music player" data-es-label="Reproductor de música" hidden>
+      <button type="button" aria-label="play"></button>
+      <div class="wave">
+        <canvas aria-hidden="true"></canvas>
+        <input type="range" min="0" max="0" step="1" value="0" aria-label="seek" data-es-label="posición" />
+      </div>
+      <span class="track"></span>
+      <span class="clock">-:--</span>
+    </aside>
+    {# Primero player.js: si hay pista muestra el reproductor, y campfire.js mide con eso. #}
+    <script type="module" src="{{ get_url(path='player.js', cachebust=true) }}"></script>
     <script type="module" src="{{ get_url(path='editor.js', cachebust=true) }}"></script>
     <script type="module" src="{{ get_url(path='campfire.js', cachebust=true) }}"></script>
-    <script type="module" src="{{ get_url(path='player.js', cachebust=true) }}"></script>
     <script type="module" src="{{ get_url(path='activity.js', cachebust=true) }}"></script>
   </body>
 </html>

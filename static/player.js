@@ -1,9 +1,8 @@
-// Reproductor propio, siempre a la vista. Avisa por eventos, igual que el resto: "beat" lleva la fuerza
-// del golpe a la fogata. Sin pista queda apagado. Al tenerla: archivo en static/ y
-// TRACK = { src: "/pista.m4a", title: "nombre" }.
-const TRACK = null;
+// Reproductor propio, flotando sobre la barra. Avisa por eventos, igual que el resto: "beat" lleva la fuerza
+// del golpe a la fogata. Solo suena con play. Con TRACK = null no se muestra. fogata.m4a es provisoria: para cambiarla, otro archivo en static/ y su nombre.
+const TRACK = { src: "/fogata.m4a", title: "fogata" };
 
-const PIXEL = 3;
+const PIXEL = 2;
 const COLORS = { played: "#f97316", hover: "#fed7aa", rest: "#57534e" };
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const minutes = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -33,8 +32,8 @@ function draw() {
 }
 
 function setup() {
+  box.hidden = false;
   box.querySelector(".track").textContent = TRACK.title;
-  toggle.disabled = seek.disabled = false;
   audio.loop = true;
   // Al entrar solo se baja la duración; la pista entera, recién con el primer play.
   audio.preload = "metadata";
@@ -112,16 +111,6 @@ function setup() {
     audio.pause();
     audio.currentTime = 0;
   });
-  // Arranca con la primera interacción en cualquier lado; después manda lo que elija quien visita.
-  // Los links no cuentan: se está yendo. El reproductor tampoco: tiene sus propios controles.
-  const gestures = ["click", "keydown"];
-  const first = (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("a, .player")) return;
-    play();
-  };
-  for (const name of gestures) document.addEventListener(name, first, { capture: true });
-  // Recién al sonar se deja de escuchar: teclas como Esc no alcanzan para que el navegador lo permita.
-  audio.addEventListener("play", () => gestures.forEach((name) => document.removeEventListener(name, first, { capture: true })), { once: true });
 
   // El golpe es cuánto saltan los graves sobre su promedio reciente: no hace falta saber el BPM.
   let average = 0;

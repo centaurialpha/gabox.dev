@@ -112,10 +112,10 @@ function hurry(speed) {
 // Cmdline mínima.
 const commands = {
   help: () => tr("k climbs, j goes down, G is home. try :play or :help supernova", "k sube, j baja, G vuelve al fuego. probá :play o :help supernova"),
-  // player.js maneja la música; sin pista el botón está deshabilitado.
+  // player.js maneja la música; sin pista el reproductor está escondido.
   play: () => {
     document.dispatchEvent(new Event("music"));
-    return document.querySelector(".player button").disabled ? tr("no tape yet", "sin casete") : tr(":stop to stop", ":stop para frenar");
+    return document.querySelector(".player").hidden ? tr("no tape yet", "sin casete") : tr(":stop to stop", ":stop para frenar");
   },
   stop: () => {
     document.dispatchEvent(new Event("music-stop"));
@@ -314,11 +314,39 @@ if (!("highlights" in CSS)) {
   });
 
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const reveal = () => rows[row].closest(".stop").scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
-  const visit = (stop) => {
+  // Viaje de una parada a otra, con la misma curva en todos los navegadores: arranca suave y frena suave.
+  // Desde un gesto del dedo ya viene con envión, así que solo frena.
+  let gliding = 0;
+  const halt = () => {
+    cancelAnimationFrame(gliding);
+    gliding = 0;
+  };
+  const reveal = (thrown = false) => {
+    halt();
+    // mientras se cae manda campfire.js
+    if (document.body.classList.contains("falling")) return;
+    const box = rows[row].closest(".stop").getBoundingClientRect();
+    const from = climb.scrollTop;
+    const lowest = climb.clientHeight - climb.scrollHeight;
+    const to = Math.min(0, Math.max(lowest, from + (box.top + box.bottom - climb.clientHeight) / 2));
+    const far = Math.abs(to - from);
+    if (far < 1) return;
+    if (calm) return void (climb.scrollTop = to);
+    const time = Math.min(1800, 600 + (300 * far) / climb.clientHeight) * (thrown ? 0.75 : 1);
+    const start = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, Math.max(0, (now - start) / time));
+      const eased = thrown ? 1 - (1 - t) ** 3 : t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+      climb.scrollTop = from + (to - from) * eased;
+      gliding = t < 1 ? requestAnimationFrame(step) : 0;
+    };
+    gliding = requestAnimationFrame(step);
+  };
+  document.addEventListener("loop", halt);
+  const visit = (stop, thrown) => {
     row = rows.findIndex((r) => r.closest(".stop") === stop);
     render();
-    reveal();
+    reveal(thrown);
   };
   // Lo mismo que tocar k desde el fuego: sube a la primera parada.
   const lookUp = () => visit(stops.at(-2));
@@ -367,23 +395,60 @@ if (!("highlights" in CSS)) {
     echo(tr("nothing down there but roots. look up", "ahí abajo solo hay raíces. mirá para arriba"));
     lookUp();
   };
-  let below = 0;
+  const falling = () => document.body.classList.contains("falling");
+  const travel = (next, thrown) => {
+    if (falling()) return;
+    if (next < 0) document.dispatchEvent(new Event("fall"));
+    else if (next === stops.length) wrongWay();
+    else visit(stops[next], thrown);
+  };
+
+  // Con la rueda o el trackpad, un gesto también es una parada. La inercia del trackpad sigue mandando
+  // eventos cada vez más chicos: solo cuenta como gesto nuevo tras una pausa o si vuelve a empujar fuerte.
+  let last = 0;
+  let push = 0;
+  let sum = 0;
+  let armed = false;
   climb.addEventListener(
     "wheel",
     (e) => {
-      if (e.deltaY <= 0 || climb.scrollTop < -1) return;
-      below += e.deltaY;
-      if (below >= 200) wrongWay();
+      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      e.preventDefault();
+      const delta = e.deltaY * [1, 40, 800][e.deltaMode];
+      const size = Math.abs(delta);
+      if (e.timeStamp - last > 220 || (size >= push && size >= 50)) {
+        armed = true;
+        sum = 0;
+      }
+      last = e.timeStamp;
+      push = size;
+      if (gliding) armed = false;
+      if (!armed) return;
+      sum += delta;
+      if (Math.abs(sum) < 20) return;
+      armed = false;
+      travel(stops.indexOf(nearestStop()) + Math.sign(sum));
     },
-    { passive: true },
+    { passive: false },
   );
+
+  // Espacio y AvPág avanzan igual, salvo que el foco esté en un control.
+  const pages = { " ": -1, PageUp: -1, PageDown: 1 };
+  document.addEventListener("keydown", (e) => {
+    const way = pages[e.key];
+    if (!way || e.ctrlKey || e.metaKey || e.altKey || e.target.closest("a, button, input")) return;
+    e.preventDefault();
+    if (!gliding) travel(stops.indexOf(nearestStop()) + (e.shiftKey ? -way : way));
+  });
 
   // Con el dedo, un gesto es una parada. scroll-snap no alcanza: si el gesto es corto vuelve a la misma.
   if (matchMedia("(hover: none)").matches) {
     climb.classList.add("paged");
     let drag = null;
     climb.addEventListener("pointerdown", (e) => {
-      if (e.isPrimary && e.pointerType === "touch") drag = { y: e.clientY, top: climb.scrollTop, from: stops.indexOf(nearestStop()), moved: false };
+      if (!e.isPrimary || e.pointerType !== "touch" || falling()) return;
+      halt();
+      drag = { y: e.clientY, top: climb.scrollTop, from: stops.indexOf(nearestStop()), moved: false };
     });
     climb.addEventListener("pointermove", (e) => {
       if (!drag || !e.isPrimary) return;
@@ -399,10 +464,8 @@ if (!("highlights" in CSS)) {
       const dy = e.type === "pointercancel" ? 0 : e.clientY - y;
       // el dedo hacia abajo trae lo de arriba
       const next = Math.abs(dy) < 40 ? from : from - Math.sign(dy);
-      if (next < 0) document.dispatchEvent(new Event("fall"));
-      else if (next === stops.length) wrongWay();
-      else if (next === from) reveal();
-      else visit(stops[next]);
+      if (next === from) reveal(true);
+      else travel(next, true);
     };
     climb.addEventListener("pointerup", release);
     climb.addEventListener("pointercancel", release);
@@ -428,6 +491,5 @@ if (!("highlights" in CSS)) {
   });
 
   render();
-  // Con el foco en la página, espacio y AvPág también scrollean.
   climb.focus({ preventScroll: true });
 }

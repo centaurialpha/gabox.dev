@@ -9,7 +9,7 @@ const stops = [...climbBox.querySelectorAll(".stop")];
 const passButton = document.querySelector(".pass");
 const patchBox = document.querySelector(".patches");
 // Lugar de cada parada, en el orden del HTML.
-const [FIRE, PHONES, SKIES, TREE, ORBIT, BOARD, SUN, HOLE] = stops.keys();
+const [FIRE, PHONES, SKIES, TREE, ORBIT, SUN, BOARD, HOLE] = stops.keys();
 
 // Cada 22 minutos el sol explota y todo vuelve a empezar.
 const LOOP_MS = 22 * 60 * 1000;
@@ -122,6 +122,9 @@ const FONT = {
   S: "34216", T: "72222", U: "55557", V: "55552", W: "55775", X: "55255", Y: "55222", Z: "71247",
   0: "75557", 1: "26227", 2: "61247", 3: "61216", 4: "55711", 5: "74616", 6: "74757", 7: "71222", 8: "75757", 9: "75717",
   ".": "00002", ":": "02020", "-": "00700", ">": "42124", "(": "24442", ")": "21112", "%": "51245",
+  "{": "32623", "}": "62326", "[": "64446", "]": "31113", ",": "00024", ";": "02024", "=": "07070", "+": "02720",
+  "*": "05250", "/": "11244", "<": "12421", '"': "55000", "'": "22000", "`": "42000", "!": "22202", "?": "61202",
+  "&": "25253", "|": "22222", "_": "00007", $: "36236", "~": "03600",
 };
 
 function write(text, x, y, color) {
@@ -292,14 +295,17 @@ function buildLand() {
   // bosque: más lejos, más chico y más oscuro. Se abre donde está la fogata.
   const fire = sceneX + FIRE_X + 5;
   const rows = [];
-  for (let x = -4; x < W + 6; x += 6 + rand(5)) rows.push(...pine(x, floor - 11 - rand(8), 19, 4, ["#14161c", "#161920"]));
+  // en celular acostado el texto baja hasta el bosque: los pinos de ese lado quedan más bajos que él
+  const room = Math.max(8, Math.floor(H - quiet[FIRE].y1) - ground - 1);
+  const under = (x, h) => (!narrow.matches && x < quiet[FIRE].x1 + 6 ? Math.min(h, room) : h);
+  for (let x = -4; x < W + 6; x += 6 + rand(5)) rows.push(...pine(x, floor - under(x, 11 + rand(8)), 19, 4, ["#14161c", "#161920"]));
   for (let x = -2; x < W + 6; x += 9 + rand(9)) {
-    const h = 18 + rand(9);
+    const h = under(x, 18 + rand(9));
     rows.push(...pine(x, floor - h, h, 5, ["#171d1d", "#1a231f"], "#4a2a1c", fire));
   }
   for (let x = 2; x < W + 8; x += 17 + rand(16)) {
     if (Math.abs(x - fire + 8) < 52) continue;
-    const h = 30 + rand(14);
+    const h = under(x, 30 + rand(14));
     rows.push(...pine(x, floor - h, h - 3, 8, ["#1c2b22", "#1a2720"], "#3d2a1e", fire));
     rows.push([x - 1, floor - 3, 3, "#27211f"]);
   }
@@ -430,7 +436,9 @@ const BARK = {
 
 function traveler() {
   sprite(LOG, BARK, 22, 46);
-  sprite([...(height > 12 ? HEAD_UP : TRAVELER.slice(0, 9)), ...TRAVELER.slice(9)], SUIT, 20, 23);
+  // cuando el sol se pone rojo, cada tanto levanta la vista
+  const uneasy = !still && progress() > 0.7 && frame % 120 < 50;
+  sprite([...(height > 12 || uneasy ? HEAD_UP : TRAVELER.slice(0, 9)), ...TRAVELER.slice(9)], SUIT, 20, 23);
 }
 
 function fire() {
@@ -1014,7 +1022,7 @@ function planets(p) {
   for (const [stop, paint, wide, tight] of PLANETS) {
     const [x, up] = narrow.matches ? tight : wide;
     // en pantallas bajas suben un poco, así no los tapa la barra
-    const floor = levels[stop] + ground + 9;
+    const floor = levels[stop] + ground + 11;
     const cy = rowOf(Math.max(floor, spots[stop].alt + Math.round(up * H)));
     if (visible(cy, 24)) paint(Math.round(x * W), cy, p);
   }
@@ -1031,20 +1039,33 @@ function moon(cx, cy, reach, speed, color, shade) {
 const behind = (speed) => Math.sin(still ? 5.6 : frame / speed) < 0;
 
 // Lumbre: bosque, cráteres, un géiser y la luna.
-function hearth(cx, cy) {
-  const r = 9;
-  const luna = () => moon(cx, cy, 17, 38, "#a8a29e", "#57534e");
+function hearth(cx, cy, p) {
+  const r = 11;
+  const luna = () => moon(cx, cy, 20, 38, "#a8a29e", "#57534e");
   if (behind(38)) luna();
-  for (const [dx, h] of [[-6, 5], [0, 6], [5, 5]]) {
-    const y = cy - Math.round(Math.sqrt(r * r - dx * dx));
-    for (let i = 0; i < h; i++) px(cx + dx - (i >> 1), y - h + 1 + i, "#3f7a4a", 1 + (i >> 1) * 2);
-  }
-  const soil = ["#43342a", "#6b4f3a", "#a07a55", "#c79c6e"];
+  const soil = ["#2a211c", "#4d3b2e", "#7a5c43", "#a88460"];
   const forest = ["#0d1f17", "#1c3b28", "#2f5d3a", "#4d8050"];
-  const craters = [[-3, 1, 3], [4, -3, 2.3], [3, 5, 2.2]];
-  ball(cx, cy, r, forest, (dx, dy) => (craters.some(([x, y, s]) => Math.hypot(dx - x, dy - y) < s) ? soil : null));
+  const hollow = ["#17110f", "#2a1f1a", "#43342a", "#5c4636"];
+  const water = ["#12303a", "#1d5561", "#2f8291", "#7cc4cc"];
+  const craters = [[-4, 2, 3.4], [5, -3, 2.6], [3, 7, 2.2]];
+  ball(cx, cy, r, soil, (dx, dy) => {
+    // cráter: fondo oscuro y borde de tierra
+    const rim = Math.min(...craters.map(([x, y, s]) => Math.hypot(dx - x, dy - y) - s));
+    if (rim < -1) return hollow;
+    if (rim < 0.6) return null;
+    if (Math.hypot(dx - 1, dy - 2) < 1.8) return water;
+    return Math.sin(dx * 0.55 + 1) + Math.sin(dy * 0.6 + dx * 0.25) > -0.35 ? forest : null;
+  });
+  for (const [dx, h] of [[-6, 5], [0, 4], [5, 6]]) {
+    const y = cy - Math.round(Math.sqrt(r * r - dx * dx));
+    px(cx + dx, y, "#6b4f3a");
+    px(cx + dx - 1, y - h + 2, "#4d8050", 3, h - 2);
+    px(cx + dx, y - h, "#4d8050", 1, 2);
+  }
+  // la fogata del pueblo, en el cráter grande; la apagan antes del final
+  if (p < 0.93) px(cx - 4, cy + 2, still || frame % 6 < 4 ? "#fdba74" : "#f97316", 1, 2);
   const puff = still ? 5 : frame % 70;
-  if (puff < 14) for (let i = 0; i < Math.min(puff, 6); i++) px(cx + 9 + i, cy - 3 - (i >> 1), i % 2 ? "#cfe8ea" : "#8fb3b0");
+  if (puff < 14) for (let i = 0; i < Math.min(puff, 6); i++) px(cx + 12 + i, cy + 1 - (i >> 1), i % 2 ? "#cfe8ea" : "#8fb3b0");
   if (!behind(38)) luna();
 }
 
@@ -1148,7 +1169,7 @@ function scene() {
   px(0, y + GROUND + 3, "#161316", W, ground);
   ctx.setTransform(1, 0, 0, 1, sceneX, y);
   for (const [x, dy, color] of embers) px(x, GROUND + dy, color);
-  computer();
+  laptop();
   fire();
   traveler();
   for (const n of notes) sprite(NOTE, { x: n.life > 20 ? "#e7e5e4" : n.life > 10 ? "#a8a29e" : "#57534e" }, n.x, n.y);
@@ -1156,58 +1177,19 @@ function scene() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-// La primera compu: instala Debian 3 con los CDs que llegaron por correo y termina en Arch, que es lo de hoy.
-const SWIRL = ["..xxx..", ".x...x.", "x..xx.x", "x.x...x", "x.x..x.", "x..xx..", ".x.....", "..x...."];
-const ARCH = [
-  "......x......",
-  ".....xxx.....",
-  ".....xxx.....",
-  "....xxxxx....",
-  "....xxxxx....",
-  "...xxxxxxx...",
-  "...xxx.xxx...",
-  "..xxx...xxx..",
-  "..xxx...xxx..",
-  ".xxxx...xxxx.",
-  ".xx.......xx.",
-  "x...........x",
-];
-// Cuándo termina cada pantalla, en pasos de 200 ms: 6 s instalando, 2 s de Debian y 22 s de Arch.
-const [INSTALLED, UPGRADED, REBOOT] = [30, 40, 150];
+// Del otro lado del fuego, un tronco libre con la notebook encima, en Arch.
+const ARCH = ["...x...", "..xxx..", "..xxx..", ".xx.xx.", "xx...xx"];
 
-function computer() {
-  const [x, y] = [82, GROUND];
-  // gabinete acostado y monitor encima
-  px(x, y - 8, "#b8ab8c", 30, 8);
-  px(x, y - 8, "#d8ccae", 30, 1);
-  px(x, y - 1, "#7d735e", 30);
-  px(x + 17, y - 6, "#8f8468", 11, 2);
-  px(x + 17, y - 3, "#8f8468", 7);
-  px(x + 3, y - 5, frame % 7 < 3 ? "#bef264" : "#4d7c0f", 1, 1);
-  px(x + 5, y - 5, "#f59e0b");
-  px(x + 9, y - 10, "#7d735e", 12, 2);
-  px(x + 2, y - 32, "#cbbf9f", 26, 22);
-  px(x + 2, y - 32, "#e2d7ba", 26, 1);
-  px(x + 26, y - 31, "#998d72", 2, 21);
-  px(x + 4, y - 30, "#3f3a30", 21, 17);
+function laptop() {
+  const [x, y] = [82, 46];
+  sprite(LOG, BARK, x - 1, y);
+  px(x, y - 10, "#3a3a40", 13, 9);
+  px(x + 1, y - 9, "#0c1418", 11, 7);
+  sprite(ARCH, { x: "#1793d1" }, x + 3, y - 8);
   // el lado que mira al fuego se entibia
-  px(x + 2, y - 31, rand(3) ? "#e0a468" : "#d6924f", 1, 21);
-  px(x, y - 7, rand(3) ? "#d29a62" : "#c4854a", 1, 6);
-  const step = still ? UPGRADED : Math.floor(frame / 2) % REBOOT;
-  if (step < INSTALLED) {
-    px(x + 5, y - 29, "#1e3a8a", 19, 15);
-    px(x + 6, y - 26, "#c9c5bd", 17, 9);
-    write("DEB", x + 9, y - 25, "#1f2937");
-    px(x + 8, y - 19, "#8a867e", 13);
-    px(x + 8, y - 19, "#b91c1c", Math.round((step / INSTALLED) * 13));
-  } else {
-    px(x + 5, y - 29, "#0c0a09", 19, 15);
-    if (step < UPGRADED) sprite(SWIRL, { x: "#e11d48" }, x + 11, y - 26);
-    else sprite(ARCH, { x: "#1793d1" }, x + 8, y - 28);
-  }
-  // CDs apilados y uno apoyado
-  for (let i = 0; i < 4; i++) px(x + 33, y - 1 - i, i % 2 ? "#e7e5e4" : "#8f9aa3", 7);
-  px(x + 35, y - 5, "#e11d48", 3);
+  px(x, y - 10, rand(3) ? "#a8643a" : "#8f5230", 1, 9);
+  px(x - 1, y - 1, "#57534e", 15);
+  px(x + 11, y - 1, still || frame % 30 < 24 ? "#bef264" : "#4d7c0f");
 }
 
 // Brasas bajo los leños y el resplandor que tiran sobre el suelo, más cerca más seguido.
@@ -1224,44 +1206,198 @@ function kindle() {
 }
 let embers = kindle();
 
-// Caída: el agujero crece hasta tapar todo y se vuelve a abrir sobre la fogata.
-const FALL_MS = 1500;
-const WAKE_MS = 1400;
+// Caer en el agujero negro: se apagan las estrellas y queda una brasa. De ahí salen los recuerdos de lo
+// que se subió, del último al primero. La brasa queda como cursor de un
+// buffer vacío, y ahí se escribe el loop nuevo.
+// Cuándo termina cada parte, en ms.
+const [DUSK, MEMORIES, TYPING, WRITTEN, DAWN] = [1400, 5800, 6300, 7900, 9100];
+const ease = (t) => t * t * (3 - 2 * t);
+const dice = Array.from({ length: 64 }, (_, i) => hash(i * 3 + 5));
+const rgba = (r, g, b) => (255 << 24) | (b << 16) | (g << 8) | r;
 
-function iris() {
-  if (!falling) return;
-  const t = performance.now() - falling.start;
-  const far = Math.hypot(W, H);
-  if (!falling.landed) {
-    const { x, alt } = spots[HOLE];
-    const cy = clamp(rowOf(alt), 0, H);
-    const r = holeRadius() + far * clamp(t / FALL_MS, 0, 1) ** 3;
-    for (let y = 0; y < H; y++) {
-      const half2 = r * r - (y - cy) ** 2;
-      if (half2 <= 0) continue;
-      const half = Math.round(Math.sqrt(half2));
-      px(x - half - 2, y, "#f97316", half * 2 + 5);
-      px(x - half, y, "#000000", half * 2 + 1);
-    }
-    return;
-  }
-  const cx = sceneX + FIRE_X + 5;
-  const cy = rowOf(ground + 10);
-  const r = far * clamp((t - FALL_MS) / WAKE_MS, 0, 1) ** 2;
+// La escena entera, tal como se ve ahora.
+function look() {
+  paint();
+  const copy = document.createElement("canvas");
+  [copy.width, copy.height] = [W, H];
+  copy.getContext("2d", { willReadFrequently: true }).drawImage(canvas, 0, 0);
+  return copy;
+}
+
+// Una captura de cada parada. La fogata no: es a donde se vuelve.
+function remember() {
+  const here = height;
+  const shots = stops.map((_, i) => {
+    if (i === FIRE) return null;
+    height = Math.round(levels[i]);
+    return look();
+  });
+  height = here;
+  return shots;
+}
+
+// Las estrellas se apagan de a una, cada una a su turno; después el disco, de las puntas al centro.
+function dusk(t) {
+  const reach = holeRadius() * 3.3;
+  ctx.fillStyle = "#000000";
   for (let y = 0; y < H; y++) {
-    const half2 = r * r - (y - cy) ** 2;
-    const half = half2 > 0 ? Math.round(Math.sqrt(half2)) : 0;
-    if (!half) px(0, y, "#000000", W);
-    else {
-      px(0, y, "#000000", Math.max(0, cx - half));
-      px(cx + half, y, "#000000", W);
+    for (let x = 0; x < W; x++) {
+      const d = Math.hypot(x - falling.x, (y - falling.y) * 1.8) / reach;
+      const start = d < 1 ? 0.75 - d * 0.3 : dice[((x >> 2) * 7 + (y >> 2) * 13) & 63] * 0.45;
+      if ((t - start) * 4.5 > bayer(x, y)) ctx.fillRect(x, y, 1, 1);
     }
+  }
+  if (t > 0.6) px(falling.x - 1, falling.y, t < 0.75 ? "#7c2d12" : rand(3) ? "#f97316" : "#fbbf24", 2, 2);
+}
+
+// Capturas colgadas a los costados, como las paredes de un pasillo que termina en la brasa: el borde de
+// adentro queda más lejos. Se alternan, y ninja-ide y el satélite caen a la izquierda, donde hay más lugar.
+const [NEAREST, SPACING, SIZE, ANGLE] = [2.4, 0.95, 0.66, 0.95];
+
+// Una captura girada, dibujada de a una columna: cada una tiene su propia distancia.
+function panel(shot, side, depth, cx, cy) {
+  // en pantallas anchas entra la parte derecha, que es donde está el dibujo
+  const crop = Math.min(W, Math.round(H * 1.25));
+  const half = (crop * SIZE) / 2;
+  const centre = side < 0 ? cx * -0.55 : (W - cx) * 0.8;
+  const [cos, sin] = [Math.cos(ANGLE), (-side * Math.sin(ANGLE)) / (Math.min(W, H) * 0.9)];
+  for (let x = 0; x < W; x++) {
+    const u = x - cx;
+    const a = (u * depth - centre) / (cos - u * sin);
+    const z = depth + a * sin;
+    if (Math.abs(a) >= half || z < 0.12) continue;
+    const h = (H * SIZE) / z;
+    const y = cy + (H * 0.44 - cy) / z - h / 2;
+    // lo que ocupa una columna de pantalla en la captura
+    const step = Math.max(1, z / SIZE / cos);
+    const from = W - crop + ((a + half) / (2 * half)) * crop;
+    px(x, y - 1, "#57534e", 1, h + 2);
+    if (half - Math.abs(a) > step * SIZE) ctx.drawImage(shot, Math.min(from, W - step), 0, step, H, x, y, 1, h);
   }
 }
 
+// Las líneas del pasillo: nacen en la brasa y se abren hasta los bordes. Las luces van hacia el fondo,
+// porque los recuerdos se ven para atrás.
+const [THREAD, PULSE] = [rgba(92, 40, 20), rgba(253, 186, 116)];
+const STRANDS = Array.from({ length: 32 }, (_, i) => {
+  const along = (i % 8) / 4 - 1;
+  return [[along, -1], [1, along], [-along, 1], [-1, -along]][i >> 3];
+});
+
+function threads(t, travel, cx, cy) {
+  const out = new Uint32Array(skyImage.data.buffer).fill(0xff000000);
+  const unit = 2 / Math.min(W, H);
+  // crecen hacia quien mira
+  const grown = 7 * (1 - ease(clamp(t * 5, 0, 1)));
+  const light = clamp((1 - t) * 6, 0, 1);
+  STRANDS.forEach(([dx, dy], i) => {
+    for (let m = 0.16; ; m += unit) {
+      const [x, y] = [Math.round(cx + (dx * m) / unit), Math.round(cy + (dy * m) / unit)];
+      // del lado que ya se salió no vuelve a entrar
+      if (x < 0 || x >= W || y < 0 || y >= H) break;
+      const z = 1 / m;
+      if (z < grown || (1.25 - z / 6) * light <= bayer(x, y)) continue;
+      const pulse = (z * 0.6 + travel) * 0.35 - t * 3 + dice[(i * 5) & 63];
+      out[y * W + x] = pulse - Math.floor(pulse) < 0.05 ? PULSE : THREAD;
+    }
+  });
+  ctx.putImageData(skyImage, 0, 0);
+}
+
+function memories(t) {
+  const far = ease(t);
+  const cx = falling.x + (sceneX + FIRE_X + 5 - falling.x) * far;
+  const cy = falling.y + (H - ground - 5 - falling.y) * far;
+  const travel = (NEAREST + (HOLE - PHONES) * SPACING - 0.6) * (t * 0.7 + far * 0.3);
+  threads(t, travel, cx, cy);
+  px(Math.round(cx) - 1, Math.round(cy), rand(3) ? "#f97316" : "#fbbf24", 2, 2);
+  ctx.imageSmoothingEnabled = true;
+  // de la más lejana a la más cercana
+  for (let stop = PHONES; stop <= HOLE; stop++) {
+    const depth = NEAREST + (HOLE - stop) * SPACING - travel;
+    const shown = Math.min(1, (depth - 0.6) * 3.5, (4.2 - depth) * 0.6, t * 8);
+    if (shown <= 0) continue;
+    ctx.globalAlpha = shown;
+    panel(falling.shots[stop], (HOLE - stop) % 2 ? -1 : 1, depth, cx, cy);
+  }
+  ctx.imageSmoothingEnabled = false;
+  // si viene de la supernova, el blanco se va
+  ctx.globalAlpha = falling.nova ? Math.max(0, 1 - t * 7) : 0;
+  px(0, 0, "#e0f2fe", W, H);
+  ctx.globalAlpha = 1;
+}
+
+// Lo que se escribe es el código que dibuja la escena.
+const SOURCE = [paint, sky, stars, clouds, phones, ninja, scene, kindle, hole, sun, satellite]
+  .map(String)
+  .join(" ")
+  .replace(/\/\/.*/g, "")
+  .replace(/\s+/g, " ")
+  .toUpperCase();
+const [CELL_W, CELL_H] = [4, 6];
+const [VOID, FAINT, CURSOR] = [rgba(12, 10, 9), rgba(68, 64, 60), rgba(249, 115, 22)];
+
+// Un buffer vacío, con sus "~". El cursor escribe el código con los colores de la escena, línea por línea,
+// y al guardar cada letra se vuelve un pedazo de mundo.
+function buffer(at) {
+  const out = new Uint32Array(skyImage.data.buffer);
+  const [cols, rows] = [Math.ceil(W / CELL_W), Math.ceil(H / CELL_H)];
+  const typed = clamp((at - TYPING) / (WRITTEN - TYPING), 0, 1) * rows * cols;
+  const saved = (at - WRITTEN - 250) / (DAWN - WRITTEN - 250);
+  const home = Math.floor((H - ground - 5) / CELL_H) * cols + Math.floor((sceneX + FIRE_X + 5) / CELL_W);
+  const cursor = at < TYPING ? home : Math.min(rows * cols - 1, Math.floor(typed));
+  for (let cell = 0; cell < rows * cols; cell++) {
+    const [x0, y0] = [(cell % cols) * CELL_W, Math.floor(cell / cols) * CELL_H];
+    const real = saved > hash(cell * 7 + 3);
+    let [glyph, ink] = [cell % cols ? null : FONT["~"], FAINT];
+    if (cell < typed && !real) {
+      let [r, g, b, n] = [0, 0, 0, 0];
+      for (let y = y0; y < Math.min(H, y0 + CELL_H); y++) {
+        for (let x = x0; x < Math.min(W, x0 + CELL_W); x++) {
+          const c = falling.home[y * W + x];
+          r += c & 255;
+          g += (c >> 8) & 255;
+          b += (c >> 16) & 255;
+          n += 1;
+        }
+      }
+      const peak = Math.max(r, g, b) / n;
+      // el color es el de la escena, con más luz porque la letra cubre poco
+      const lift = Math.min(255, Math.max(75, peak * 1.6)) / Math.max(1, peak) / n;
+      ink = rgba(Math.round(r * lift), Math.round(g * lift), Math.round(b * lift));
+      glyph = FONT[SOURCE[cell % SOURCE.length]];
+    }
+    for (let y = y0; y < Math.min(H, y0 + CELL_H); y++) {
+      for (let x = x0; x < Math.min(W, x0 + CELL_W); x++) {
+        const [i, j] = [x - x0, y - y0];
+        let color = i < 3 && j < 5 && Number(glyph?.[j] ?? 0) & (4 >> i) ? ink : VOID;
+        if (real) color = falling.home[y * W + x];
+        else if (cell === cursor) color = CURSOR;
+        out[y * W + x] = color;
+      }
+    }
+  }
+  ctx.putImageData(skyImage, 0, 0);
+}
+
 function draw() {
+  readout(progress());
+  if (!falling || falling.at >= DAWN) return paint();
+  if (falling.at < DUSK) {
+    paint();
+    return dusk(falling.at / DUSK);
+  }
+  if (!falling.landed) return memories(Math.min(1, (falling.at - DUSK) / (MEMORIES - DUSK)));
+  // la escena sigue viva mientras se escribe
+  if (falling.frame !== frame) {
+    falling.frame = frame;
+    falling.home = new Uint32Array(look().getContext("2d").getImageData(0, 0, W, H).data.buffer);
+  }
+  buffer(falling.at);
+}
+
+function paint() {
   const p = progress();
-  readout(p);
   sky(p);
   stars();
   constellation();
@@ -1283,7 +1419,6 @@ function draw() {
   phones();
   ninja();
   scene();
-  iris();
 }
 
 // Statusline: lugar, altura, fase del sol y cuenta regresiva.
@@ -1325,6 +1460,7 @@ function readout(p) {
   if (charring > 0) text = tr("something is burning", "algo se quema");
   if (moment) text = moment.text;
   if (collapse) text = tr("collapsing", "colapsando");
+  if (falling && !falling.landed) text = falling.at < DUSK ? tr("it ends", "se termina") : tr("memories", "recuerdos");
   put(phase, text);
   const left = Math.ceil(((1 - p) * LOOP_MS) / 1000);
   put(countdown, `T-${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`);
@@ -1444,7 +1580,7 @@ function layout() {
   quiet = [...climbBox.querySelectorAll(".text")].map((el) => {
     const box = el.getBoundingClientRect();
     const y = (value) => H - altOf(value);
-    return { x0: box.left / SCALE, x1: box.right / SCALE, y0: y(box.top) - 3, y1: y(box.bottom) + 3 };
+    return { x0: box.left / SCALE, x1: box.right / SCALE, y0: y(box.top) - 3, y1: y(box.bottom - parseFloat(getComputedStyle(el).paddingBottom)) + 3 };
   });
 
   const nav = document.querySelector(".links").getBoundingClientRect();
@@ -1452,9 +1588,12 @@ function layout() {
 
   passY = Math.round((menu.y1 + quiet[FIRE].y0) / 2) + 2;
 
-  ground = Math.round(document.querySelector(".bar").offsetHeight / SCALE) + 7;
-  // en angosto se centra todo: viajero, fogata, compu y CDs
-  sceneX = Math.round(spots[FIRE].x - (narrow.matches ? 71 : 52));
+  // si el reproductor flota abajo, el suelo sube lo que ocupa
+  const player = document.querySelector(".player").getBoundingClientRect();
+  const taken = player.top > vh / 2 ? vh - player.top + 4 : document.querySelector(".bar").offsetHeight;
+  ground = Math.round(taken / SCALE) + 7;
+  // en angosto se centra todo: viajero, fogata y notebook
+  sceneX = Math.round(spots[FIRE].x - (narrow.matches ? 58 : 52));
   Object.assign(button.style, {
     left: `${(sceneX + 18) * SCALE}px`,
     top: `${stops[0].offsetTop + stops[0].offsetHeight - (ground + 34) * SCALE}px`,
@@ -1475,7 +1614,7 @@ function follow() {
 
 let queued = false;
 climbBox.addEventListener("scroll", () => {
-  if (queued) return;
+  if (queued || falling) return;
   queued = true;
   requestAnimationFrame(() => {
     queued = false;
@@ -1547,7 +1686,9 @@ function supernova(earned) {
     document.body.style.setProperty("--nova-y", `${clamp(rowOf(spots[SUN].alt), 0, H) * SCALE}px`);
     document.body.classList.add("supernova");
     setTimeout(() => {
-      wake(earned);
+      collapse = null;
+      if (still) wake(earned);
+      else rebirth(earned, SUN);
       document.body.classList.remove("supernova");
     }, 3000);
   }, still ? 0 : 2500);
@@ -1559,20 +1700,58 @@ if (!still) setInterval(() => progress() >= 1 && supernova(true), 1000);
 function fall() {
   if (ending()) return;
   if (still) return wake(true);
-  falling = { start: performance.now(), landed: false };
+  rebirth(true, HOLE);
+}
+
+// El mismo final para los dos caminos. Desde la supernova ya está todo apagado: va directo a los recuerdos.
+function rebirth(earned, origin) {
+  const time = clock();
+  const nova = origin === SUN;
+  const { x, alt } = spots[origin];
+  falling = { at: nova ? DUSK : 0, landed: false, nova, x, y: clamp(rowOf(alt), 0, H) };
+  falling.shots = remember();
   document.body.classList.add("falling");
-  const step = () => {
-    const t = performance.now() - falling.start;
-    if (t > FALL_MS && !falling.landed) {
+  let start = performance.now() - falling.at;
+  let ticked = 0;
+  // quien ya lo vio lo saltea con cualquier tecla o toque
+  const skip = (e) => {
+    if (!e.repeat && falling.at < MEMORIES) start = performance.now() - MEMORIES;
+  };
+  for (const name of ["keydown", "pointerdown"]) document.addEventListener(name, skip);
+  const step = (now) => {
+    falling.at = Math.max(0, now - start);
+    if (falling.at < MEMORIES) {
+      loopTime = time * (1 - ease(clamp((falling.at - DUSK) / (MEMORIES - DUSK), 0, 1)));
+      draw();
+      return requestAnimationFrame(step);
+    }
+    if (!falling.landed) {
       falling.landed = true;
-      wake(true);
+      for (const name of ["keydown", "pointerdown"]) document.removeEventListener(name, skip);
+      wake(earned);
+      // empieza otro: el bosque ya no es el mismo
+      buildLand();
+      say(":e fogata");
+    }
+    if (falling.at > WRITTEN && !falling.saved) {
+      falling.saved = true;
+      say(tr(":w  a new loop, written ::)", ":w  un loop nuevo, escrito ::)"));
+    }
+    if (falling.at > DAWN - 500 && document.body.classList.contains("falling")) {
       document.body.classList.remove("falling");
     }
-    if (t > FALL_MS + WAKE_MS) falling = null;
-    draw();
-    if (falling) requestAnimationFrame(step);
+    if (falling.at > DAWN) {
+      falling = null;
+      return draw();
+    }
+    // el fuego sigue a su ritmo mientras se escribe
+    if (now - ticked > 100) {
+      ticked = now;
+      tick();
+    } else draw();
+    requestAnimationFrame(step);
   };
-  step();
+  requestAnimationFrame(step);
 }
 document.addEventListener("fall", fall);
 document.querySelector(".act.fall").addEventListener("click", fall);

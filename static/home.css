@@ -83,10 +83,10 @@ main.climb {
 
 h1.line {
   margin-bottom: 0.35em;
-  font-size: clamp(2.1rem, 1rem + 3.6vw, 4.6rem);
-  font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -0.03em;
+  font-size: 1.5em;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0;
   color: #fafaf9;
 }
 
@@ -255,14 +255,14 @@ h1.line {
   }
 }
 
-/* Statusline, cmdline y reproductor: enterrados en el mismo suelo que pisa la fogata. */
+/* Statusline, cmdline y contribuciones: enterrados en el mismo suelo que pisa la fogata. */
 
 .bar {
   position: fixed;
   z-index: 1;
   inset: auto 0 0;
   display: grid;
-  grid-template-columns: 1fr minmax(0, 26rem);
+  grid-template-columns: minmax(0, 1fr) auto;
   align-content: center;
   align-items: center;
   gap: 0.3rem 2rem;
@@ -297,18 +297,30 @@ h1.line {
   color: var(--bright);
 }
 
-.statusline .activity {
-  margin-inline: auto;
+.activity a {
+  display: flex;
+  align-items: center;
+  gap: 1ch;
+  text-decoration: none;
+  color: #a8a29e;
 }
 
-.activity a {
-  text-decoration: none;
-  color: inherit;
+.activity a:hover {
+  color: var(--bright);
 }
 
 .activity canvas {
-  margin-right: 1ch;
-  vertical-align: -3px;
+  image-rendering: pixelated;
+}
+
+/* La fase va primera del lado derecho: cambia de largo y crece hacia el hueco, sin correr a los demás. */
+.statusline .phase {
+  margin-left: auto;
+}
+
+.statusline .pos {
+  min-width: 11ch;
+  text-align: right;
 }
 
 .countdown,
@@ -337,50 +349,72 @@ h1.line {
   color: var(--bright);
 }
 
+/* Una sola línea fina, siempre flotando encima de la barra. En la fogata, campfire.js sube el suelo para
+   que no tape a nadie. */
 .player {
+  position: fixed;
+  z-index: 2;
+  right: var(--edge);
+  bottom: calc(var(--bar) + 0.6rem);
   display: flex;
   align-items: center;
   gap: 1.25ch;
-  font-size: 0.8rem;
+  width: 18rem;
+  height: 2.2rem;
+  padding-right: 1.25ch;
+  border: 1px solid #57504d;
+  background-color: #1c181c;
+  color: #a8a29e;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.player[hidden] {
+  display: none;
 }
 
 .player button {
+  align-self: stretch;
   flex: none;
-  width: 2rem;
-  height: 1.6rem;
+  width: 2.2rem;
   padding: 0;
   border: 0;
-  background-color: #3a2a24;
+  background: none;
   color: var(--accent);
-  font: inherit;
   cursor: pointer;
 }
 
+.player button:hover {
+  color: var(--bright);
+}
+
+/* Triángulo en escalones y pausa, hechos con recortes. */
 .player button::before {
-  content: "|>";
+  content: "";
+  display: block;
+  width: 8px;
+  height: 10px;
+  margin: auto;
+  background-color: currentColor;
+  clip-path: polygon(0 0, 2px 0, 2px 2px, 4px 2px, 4px 4px, 8px 4px, 8px 6px, 4px 6px, 4px 8px, 2px 8px, 2px 10px, 0 10px);
 }
 
 .player button.playing::before {
-  content: "||";
+  clip-path: polygon(0 0, 2px 0, 2px 10px, 0 10px, 0 0, 6px 0, 8px 0, 8px 10px, 6px 10px, 6px 0);
 }
 
-.player button:disabled {
-  color: #7c7672;
-  cursor: default;
-}
-
-.player p {
-  display: flex;
-  gap: 1.25ch;
-  white-space: nowrap;
-  color: #a8a29e;
+.player .track {
+  max-width: 15ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--bright);
 }
 
 /* El range va invisible encima de la onda: da click, arrastre y teclado sin código propio. */
 .wave {
   position: relative;
   flex: 1;
-  height: 1.6rem;
+  height: 1rem;
 }
 
 .wave canvas {
@@ -398,10 +432,6 @@ h1.line {
   margin: 0;
   opacity: 0;
   cursor: pointer;
-}
-
-.wave input:disabled {
-  cursor: default;
 }
 
 /* campfire.js la dispara al final del loop. */
@@ -433,7 +463,7 @@ main.paged {
 /* Angosto o vertical: texto arriba, dibujo abajo. campfire.js usa la misma condición. */
 @media (max-width: 760px), (max-aspect-ratio: 1/1) {
   :root {
-    --bar: 6.4rem;
+    --bar: 4.4rem;
   }
 
   .stop {
@@ -470,7 +500,6 @@ main.paged {
   /* Si no entra todo, lo que se corta es la fase. */
   .statusline .phase {
     min-width: 0;
-    margin-left: auto;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -529,6 +558,13 @@ main.paged {
 
 /* Celular acostado. */
 @media (min-aspect-ratio: 1/1) and (max-height: 500px) {
+  /* Abajo no sobra alto: flota arriba, al lado del menú. */
+  .player {
+    top: 0.8rem;
+    bottom: auto;
+    width: 14rem;
+  }
+
   .text {
     font-size: 0.85rem;
   }
@@ -546,10 +582,6 @@ main.paged {
     padding-bottom: 0;
     font-size: 0.8rem;
     line-height: 1.4;
-  }
-
-  h1.line {
-    font-size: 1.8rem;
   }
 
   .act {
